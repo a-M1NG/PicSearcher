@@ -136,7 +136,7 @@ def deal_transparent(image):
     return image
 
 
-def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexFlatIP):
+def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexIDMap):
     """
     Inserts a batch of images into the FAISS index AND the MySQL DB atomically.
     如果任一步出错，数据库回滚，FAISS 索引恢复到调用前状态。
@@ -158,12 +158,7 @@ def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexFlatIP):
         print("No images to insert.")
         return
 
-    # 2. 备份旧向量
-    old_ntotal = index.ntotal
-    if old_ntotal > 0:
-        old_vectors = index.reconstruct_n(0, old_ntotal)
-    else:
-        old_vectors = np.zeros((0, index.d), dtype="float32")
+    global vector_index
 
     # 3. 先把所有图片持久化 & DB 条目插入到事务中
     conn = mysql.connector.connect(**DB_CONFIG)
@@ -180,6 +175,7 @@ def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexFlatIP):
             gallery_id = cursor.lastrowid
 
         img_waiting = []
+        image_ids = []
         for img, name in zip(imgs, pic_names):
             pic = name.strip()
             base = dict(config["IMAGE"])["pixabay_images_path"]
@@ -197,6 +193,7 @@ def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexFlatIP):
                 (path, calculate_image_hash(path)),
             )
             img_id = cursor.lastrowid
+            image_ids.append(img_id)
             cursor.execute(
                 "INSERT INTO gallery_image(image_id,gallery_id) VALUES(%s,%s)",
                 (img_id, gallery_id),
@@ -219,25 +216,22 @@ def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexFlatIP):
         embs = np.stack(embs).astype("float32")
         faiss.normalize_L2(embs)
 
-        # 插入到索引
-        index.add(embs)
+        # 插入到索引（带 MySQL ID）
+        index.add_with_ids(embs, np.array(image_ids, dtype=np.int64))
         # -------------------------------------------
 
-        # 5. 全部都成功：提交事务
+        # 5. 全部都成功：提交事务，保存索引
         conn.commit()
+        faiss.write_index(index, "image_vector_db.index")
         print(f"Inserted {len(img_waiting)} images into DB and FAISS.")
         global ALL_GALLERIES
         ALL_GALLERIES = get_all_galleries()
     except Exception as e:
-        # 任意一步出错，都回滚 DB，并把索引吐回原来的状态
+        # 任意一步出错，都回滚 DB，并从磁盘重新加载索引以撤销内存中的修改
         conn.rollback()
-        index.reset()
-        if old_ntotal > 0:
-            index.add(old_vectors)
+        vector_index = faiss.read_index("image_vector_db.index")
         print("Error, rolled back DB and FAISS:", e)
     finally:
-        faiss.write_index(index, "image_vector_db.index")  # 保存 FAISS 索引
-        print("FAISS index saved.")
         cursor.close()
         conn.close()
 
@@ -338,7 +332,8 @@ def search_img():
         try:
             img = Image.open(uploaded_file.stream).convert("RGB")
             idxs, scores = search_image_by_image(img)
-            latest_results = [get_image_hash_by_id(i + 1) for i in idxs]
+            latest_results = [get_image_hash_by_id(int(i)) for i in idxs]
+            latest_results = [i for i in latest_results if i is not None]
             latest_search_tags = "[相似图片搜索结果]"
             session["NLP_MATCH"] = False
             session["EXACTMATCH"] = False
@@ -475,7 +470,7 @@ def search():
             print(f"使用自然语言搜索 {tags}")
             try:
                 idxs, scores = search_by_text(tags, vector_index, TOP_K, TOP_P)
-                latest_results = [get_image_hash_by_id(i + 1) for i in idxs]
+                latest_results = [get_image_hash_by_id(int(i)) for i in idxs]
                 # remove None
                 latest_results = [i for i in latest_results if i is not None]
                 print(
@@ -777,6 +772,31 @@ def delete_user_route():
     else:
         flash("非法请求", "danger")
         return redirect(url_for("admin"))
+
+
+@app.route("/delete_image", methods=["POST"])
+@login_required
+def delete_image_route():
+    if request.is_json:
+        data = request.get_json()
+        image_id = data.get("image_id")
+        if not image_id:
+            return jsonify({"success": False, "message": "图片ID不能为空"})
+        try:
+            if del_image_by_id(image_id):
+                global vector_index
+                vector_index.remove_ids(np.array([int(image_id)], dtype=np.int64))
+                faiss.write_index(vector_index, "image_vector_db.index")
+                return jsonify({"success": True, "message": "图片已删除"})
+            else:
+                return jsonify({"success": False, "message": "图片不存在"})
+        except Exception as e:
+            print(f"删除图片时发生错误: {e}")
+            return jsonify(
+                {"success": False, "message": f"删除图片失败，发生未知错误: {e}"}
+            )
+    else:
+        return jsonify({"success": False, "message": "非法请求"}), 400
 
 
 # 登出路由

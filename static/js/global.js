@@ -245,6 +245,12 @@ function toggleLike(imageID) {
         heartButton.classList.add('group-hover:opacity-100');
         heartIcon.classList.replace('hover:opacity-80', 'hover:opacity-50');
     }
+    // 同步 more menu 中的文字
+    const likeText = document.getElementById('like-text-' + imageID);
+    if (likeText) {
+        likeText.textContent = heartIcon.src.includes('heart.svg') ? '喜欢' : '已喜欢';
+    }
+
     // 发送POST请求到Flask后台
     console.log("Toggling like for image:", imageID);
     fetch('/toggle_like', {
@@ -265,6 +271,64 @@ function toggleLike(imageID) {
         })
         .catch(error => {
             console.error('Error toggling like:', error);
+            alert('发生错误，请稍后再试');
+        });
+}
+
+function toggleMoreMenu(id, event) {
+    event.stopPropagation();
+    // Close any other open more menus
+    document.querySelectorAll('.more-menu').forEach(menu => {
+        if (menu.id !== 'more-menu-' + id) {
+            menu.classList.add('hidden');
+        }
+    });
+    const menu = document.getElementById('more-menu-' + id);
+    if (!menu) return;
+    menu.classList.toggle('hidden');
+    // Close when clicking outside
+    if (!menu.classList.contains('hidden')) {
+        setTimeout(() => {
+            const handler = function(e) {
+                if (!menu.contains(e.target) && e.target.id !== 'more-btn-' + id) {
+                    menu.classList.add('hidden');
+                    document.removeEventListener('click', handler);
+                }
+            };
+            document.addEventListener('click', handler);
+        }, 0);
+    }
+}
+
+function deleteImage(imageId) {
+    if (!confirm('确定要删除该图片吗？此操作不可撤销。')) {
+        return;
+    }
+    // Close the menu
+    const menu = document.getElementById('more-menu-' + imageId);
+    if (menu) menu.classList.add('hidden');
+
+    fetch('/delete_image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_id: imageId })
+    })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const card = document.getElementById('image-' + imageId);
+                if (card) card.remove();
+                // 更新总数
+                const countEl = document.getElementById('total-count');
+                if (countEl) {
+                    countEl.textContent = Math.max(0, parseInt(countEl.textContent) - 1);
+                }
+            } else {
+                alert(data.message || '删除图片失败，请稍后再试');
+            }
+        })
+        .catch(error => {
+            console.error('Error deleting image:', error);
             alert('发生错误，请稍后再试');
         });
 }

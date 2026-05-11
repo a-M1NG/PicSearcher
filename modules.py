@@ -189,6 +189,37 @@ def get_image_hash_by_id(image_id):
     return res  # 返回图片hash
 
 
+def del_image_by_id(image_id):
+    """
+    Delete an image from the MySQL database by its primary key ID.
+    Does NOT delete the file from disk.
+    CASCADE foreign keys handle cleanup of image_tag, gallery_image, user_liked.
+    Returns True if the image was found and deleted, False if it did not exist.
+    """
+    flag = False
+    try:
+        conn = mysql.connector.connect(**DB_CONFIG)
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT id FROM image WHERE id = %s", (image_id,))
+        if not cursor.fetchone():
+            cursor.close()
+            conn.close()
+            return flag
+
+        cursor.execute("DELETE FROM image WHERE id = %s", (image_id,))
+        conn.commit()
+        flag = True
+    except Exception as e:
+        conn.rollback()
+        print(f"Error deleting image: {e}")
+        flag = False
+    finally:
+        cursor.close()
+        conn.close()
+    return flag
+
+
 def calculate_image_hash(image_id):
     hash_object = hashlib.md5(str(image_id).encode())
     return hash_object.hexdigest()
@@ -323,8 +354,7 @@ def search_images_by_tags(tags, exact_match):
         exists_clauses = []
         like_patterns = []
         for tag in tags:
-            exists_clauses.append(
-                f"""
+            exists_clauses.append(f"""
                 EXISTS (
                     SELECT 1
                     FROM image_tag
@@ -332,8 +362,7 @@ def search_images_by_tags(tags, exact_match):
                     WHERE image.id = image_tag.image_id
                     AND tag.name LIKE %s
                 )
-            """
-            )
+            """)
             like_patterns.append(f"%{tag}%")
 
         query = f"""

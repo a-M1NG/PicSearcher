@@ -104,8 +104,8 @@ def process_and_save_index(uid_list, db_path, index_path):
 
     # 获取向量维度，初始化 FAISS 索引（使用内积作为度量）
     d = embeddings.shape[1]
-    index = faiss.IndexFlatIP(d)
-    index.add(embeddings)
+    index = faiss.IndexIDMap(faiss.IndexFlatIP(d))
+    index.add_with_ids(embeddings, np.array(processed_uids, dtype=np.int64))
 
     print("成功导入图片数量：", index.ntotal)
 
@@ -208,7 +208,7 @@ if __name__ == "__main__":
     print("最相似图片的索引和分数:")
     for idx, score in zip(indices, scores):
         print(f"索引: {idx}, 分数: {score}")
-        print(f"图片路径: {get_image_path_by_id(idx+1)}")
+        print(f"图片路径: {get_image_path_by_id(int(idx))}")
 
     cursor.close()
     conn.close()
