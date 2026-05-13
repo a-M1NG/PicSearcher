@@ -36,8 +36,12 @@
     class="bg-gradient-to-tr from-blue-500 to-purple-500 dark:from-gray-800 dark:to-indigo-700 font-sans_light dark:font-sans_light smooth--trans flex flex-col min-h-screen">
     <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
     <script>
+        var TOAST_MAX = 5;
         function showToast(message, type) {
             type = type || 'info';
+            var isPersistent = (type === 'loading');
+            var duration = 3000;
+            var container = document.getElementById('toast-container');
             var icons = {
                 success: '<svg class="w-5 h-5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
                 error: '<svg class="w-5 h-5 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>',
@@ -45,17 +49,32 @@
                 warning: '<svg class="w-5 h-5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>',
                 loading: '<svg class="animate-spin w-5 h-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>'
             };
-            var container = document.getElementById('toast-container');
+
+            // Enforce max toasts
+            var allToasts = container.querySelectorAll('.toast-item');
+            while (allToasts.length >= TOAST_MAX) {
+                var toRemove = null;
+                for (var i = 0; i < allToasts.length; i++) {
+                    if (allToasts[i].querySelector('.toast-progress-bar')) {
+                        toRemove = allToasts[i];
+                        break;
+                    }
+                }
+                if (!toRemove) toRemove = allToasts[0];
+                toRemove.remove();
+                allToasts = container.querySelectorAll('.toast-item');
+            }
+
             var toast = document.createElement('div');
-            toast.className = 'pointer-events-auto flex flex-col rounded-xl bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border border-gray-200/60 dark:border-gray-700/60 shadow-lg shadow-black/5 max-w-md animate-slide-in overflow-hidden';
+            toast.className = 'toast-item pointer-events-auto flex flex-col rounded-xl bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border border-gray-200/60 dark:border-gray-700/60 shadow-lg shadow-black/5 max-w-md overflow-hidden';
             var iconHTML = icons[type] || icons.info;
             var closeBtn = type === 'loading' ? '' :
-                '<button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 smooth--trans flex-shrink-0" onclick="this.closest(\'.pointer-events-auto\').remove()"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>';
+                '<button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 smooth--trans flex-shrink-0" onclick="var t=this.closest(\'.toast-item\');if(t){t.classList.add(\'animate-slide-out\');setTimeout(function(){t.remove();},300);}"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>';
             var body = document.createElement('div');
             body.className = 'flex items-center gap-3 px-5 py-4';
             body.innerHTML = iconHTML + '<span class="text-base text-gray-700 dark:text-gray-200 flex-1">' + message + '</span>' + closeBtn;
             toast.appendChild(body);
-            var duration = 3000;
+
             var progressBar = null;
             var removeTimer = null;
             var remainingTime = duration;
@@ -67,32 +86,35 @@
                 setTimeout(function() { if (toast.parentElement) toast.remove(); }, 300);
             }
 
-            if (type !== 'loading') {
+            if (!isPersistent) {
                 progressBar = document.createElement('div');
                 progressBar.className = 'toast-progress-bar';
-                progressBar.style.animationDuration = (duration / 1000) + 's';
                 toast.appendChild(progressBar);
+                progressBar.style.transition = 'width ' + (duration / 1000) + 's linear';
+                requestAnimationFrame(function() {
+                    progressBar.style.width = '0%';
+                });
 
                 removeTimer = setTimeout(removeToast, duration);
 
                 toast.addEventListener('mouseenter', function() {
-                    if (progressBar) progressBar.style.animationPlayState = 'paused';
+                    var cw = parseFloat(getComputedStyle(progressBar).width);
+                    var tw = parseFloat(getComputedStyle(toast).width);
+                    var pct = tw > 0 ? (cw / tw) * 100 : 100;
+                    progressBar.style.transition = 'none';
+                    progressBar.style.width = pct + '%';
                     if (removeTimer) clearTimeout(removeTimer);
                     remainingTime = Math.max(0, duration - (Date.now() - startTime));
                 });
 
                 toast.addEventListener('mouseleave', function() {
-                    if (progressBar) progressBar.style.animationPlayState = 'running';
                     startTime = Date.now();
                     duration = remainingTime;
                     removeTimer = setTimeout(removeToast, remainingTime);
-                    if (progressBar) {
-                        progressBar.style.animation = 'none';
-                        progressBar.offsetHeight;
-                        progressBar.style.animation = '';
-                        progressBar.style.animationDuration = (remainingTime / 1000) + 's';
-                        progressBar.style.width = (remainingTime / duration * 100) + '%';
-                    }
+                    progressBar.style.transition = 'width ' + (remainingTime / 1000) + 's linear';
+                    requestAnimationFrame(function() {
+                        progressBar.style.width = '0%';
+                    });
                 });
             }
 

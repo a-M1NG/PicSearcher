@@ -252,6 +252,7 @@ def upload_images():
     uploaded_files = request.files.getlist("images")
 
     if not uploaded_files:
+        print(f"[操作] 用户 {current_user.username} 上传图片 - 失败: 没有选择任何文件")
         return jsonify({"status": "error", "message": "没有选择任何文件。"}), 400
 
     pil_images = []
@@ -276,6 +277,7 @@ def upload_images():
                 continue
 
     if not pil_images:
+        print(f"[操作] 用户 {current_user.username} 上传图片 - 失败: 所有文件都无法处理")
         return jsonify({"status": "error", "message": "所有文件都无法处理。"}), 400
 
     try:
@@ -284,6 +286,7 @@ def upload_images():
         insert_imgs(imgs=pil_images, pic_names=pic_names, index=vector_index)
 
         message = f"成功处理并上传了 {len(pil_images)} 张图片。"
+        print(f"[操作] 用户 {current_user.username} 上传了 {len(pil_images)} 张图片 - 成功")
         return jsonify({"status": "success", "message": message}), 200
 
     except Exception as e:
@@ -723,6 +726,31 @@ def get_galleries_json():
     return jsonify({"galleries": names})
 
 
+@app.route("/api/galleries")
+@login_required
+def api_galleries():
+    page = request.args.get("page", 1, type=int)
+    sort_by = request.args.get("sort", "name")
+    if sort_by not in ("name", "created"):
+        sort_by = "name"
+    order = request.args.get("order", "asc")
+    if order not in ("asc", "desc"):
+        order = "asc"
+    per_page = 12
+    all_galleries = get_all_galleries(sort_by, order)
+    total = len(all_galleries)
+    total_pages = max((total + per_page - 1) // per_page, 1)
+    offset = (page - 1) * per_page
+    galleries = all_galleries[offset : offset + per_page]
+    return jsonify({
+        "galleries": galleries,
+        "total_pages": total_pages,
+        "current_page": page,
+        "sort_by": sort_by,
+        "order": order,
+    })
+
+
 @app.route("/rename_gallery", methods=["POST"])
 @login_required
 def rename_gallery_route():
@@ -730,13 +758,17 @@ def rename_gallery_route():
     old_name = data.get("old_name", "").strip()
     new_name = data.get("new_name", "").strip()
     if not old_name or not new_name:
+        print(f"[操作] 用户 {current_user.username} 重命名相册 - 失败: 名称不能为空")
         return jsonify({"success": False, "message": "名称不能为空"})
     if is_gallery_protected(old_name):
+        print(f"[操作] 用户 {current_user.username} 重命名相册 '{old_name}' - 失败: 受保护的相册不可修改")
         return jsonify({"success": False, "message": "受保护的相册不可修改"})
     if rename_gallery(old_name, new_name):
         global ALL_GALLERIES
         ALL_GALLERIES = get_all_galleries()
+        print(f"[操作] 用户 {current_user.username} 将相册 '{old_name}' 重命名为 '{new_name}' - 成功")
         return jsonify({"success": True, "message": "相册已重命名"})
+    print(f"[操作] 用户 {current_user.username} 重命名相册 '{old_name}' - 失败: 名称可能已存在")
     return jsonify({"success": False, "message": "重命名失败，名称可能已存在"})
 
 
@@ -746,13 +778,17 @@ def delete_gallery_route():
     data = request.get_json()
     gallery_name = data.get("gallery_name", "").strip()
     if not gallery_name:
+        print(f"[操作] 用户 {current_user.username} 删除相册 - 失败: 相册名不能为空")
         return jsonify({"success": False, "message": "相册名不能为空"})
     if is_gallery_protected(gallery_name):
+        print(f"[操作] 用户 {current_user.username} 删除相册 '{gallery_name}' - 失败: 受保护的相册不可删除")
         return jsonify({"success": False, "message": "受保护的相册不可删除"})
     if delete_gallery_by_name(gallery_name):
         global ALL_GALLERIES
         ALL_GALLERIES = get_all_galleries()
+        print(f"[操作] 用户 {current_user.username} 删除相册 '{gallery_name}' - 成功")
         return jsonify({"success": True, "message": "相册已删除"})
+    print(f"[操作] 用户 {current_user.username} 删除相册 '{gallery_name}' - 失败: 相册不存在")
     return jsonify({"success": False, "message": "相册不存在"})
 
 
@@ -763,16 +799,21 @@ def add_image_to_gallery_route():
     image_id = data.get("image_id")
     gallery_name = data.get("gallery_name", "").strip()
     if not image_id or not gallery_name:
+        print(f"[操作] 用户 {current_user.username} 添加到相册 - 失败: 参数不完整")
         return jsonify({"success": False, "message": "参数不完整"})
     if is_gallery_protected(gallery_name):
+        print(f"[操作] 用户 {current_user.username} 添加到相册 '{gallery_name}' - 失败: 受保护的相册")
         return jsonify({"success": False, "message": "不能添加到受保护的相册"})
     result = add_image_to_gallery(image_id, gallery_name)
     if result == "duplicate":
+        print(f"[操作] 用户 {current_user.username} 将图片 {image_id} 添加到相册 '{gallery_name}' - 失败: 已在该相册中")
         return jsonify({"success": False, "duplicate": True, "message": "图片已在该相册中"})
     if result:
         global ALL_GALLERIES
         ALL_GALLERIES = get_all_galleries()
+        print(f"[操作] 用户 {current_user.username} 将图片 {image_id} 添加到相册 '{gallery_name}' - 成功")
         return jsonify({"success": True, "message": "已添加到相册"})
+    print(f"[操作] 用户 {current_user.username} 将图片 {image_id} 添加到相册 '{gallery_name}' - 失败")
     return jsonify({"success": False, "message": "添加失败"})
 
 
@@ -783,9 +824,12 @@ def remove_image_from_gallery_route():
     image_id = data.get("image_id")
     gallery_name = data.get("gallery_name", "").strip()
     if not image_id or not gallery_name:
+        print(f"[操作] 用户 {current_user.username} 从相册移除图片 - 失败: 参数不完整")
         return jsonify({"success": False, "message": "参数不完整"})
     if remove_image_from_gallery(image_id, gallery_name):
+        print(f"[操作] 用户 {current_user.username} 从相册 '{gallery_name}' 移除图片 {image_id} - 成功")
         return jsonify({"success": True, "message": "已从相册中移除"})
+    print(f"[操作] 用户 {current_user.username} 从相册 '{gallery_name}' 移除图片 {image_id} - 失败")
     return jsonify({"success": False, "message": "移除失败"})
 
 
@@ -796,9 +840,12 @@ def set_gallery_cover_route():
     image_id = data.get("image_id")
     gallery_name = data.get("gallery_name", "").strip()
     if not image_id or not gallery_name:
+        print(f"[操作] 用户 {current_user.username} 设置封面 - 失败: 参数不完整")
         return jsonify({"success": False, "message": "参数不完整"})
     if set_gallery_cover(image_id, gallery_name):
+        print(f"[操作] 用户 {current_user.username} 设置相册 '{gallery_name}' 封面为图片 {image_id} - 成功")
         return jsonify({"success": True, "message": "封面已更新"})
+    print(f"[操作] 用户 {current_user.username} 设置相册 '{gallery_name}' 封面 - 失败")
     return jsonify({"success": False, "message": "设置封面失败"})
 
 
@@ -808,16 +855,21 @@ def create_gallery_route():
     data = request.get_json()
     name = data.get("name", "").strip()
     if not name:
+        print(f"[操作] 用户 {current_user.username} 创建相册 - 失败: 名称不能为空")
         return jsonify({"success": False, "message": "相册名不能为空"})
     if is_gallery_protected(name):
+        print(f"[操作] 用户 {current_user.username} 创建相册 '{name}' - 失败: 受保护的名称")
         return jsonify({"success": False, "message": "不能使用此名称"})
     gid, is_new = create_gallery_if_not_exists(name)
     if gid and is_new:
         global ALL_GALLERIES
         ALL_GALLERIES = get_all_galleries()
+        print(f"[操作] 用户 {current_user.username} 创建相册 '{name}' - 成功")
         return jsonify({"success": True, "message": "相册已创建", "gallery_id": gid})
     if gid and not is_new:
+        print(f"[操作] 用户 {current_user.username} 创建相册 '{name}' - 失败: 名称已存在")
         return jsonify({"success": False, "message": "相册名字已存在"})
+    print(f"[操作] 用户 {current_user.username} 创建相册 '{name}' - 失败")
     return jsonify({"success": False, "message": "创建失败"})
 
 
@@ -883,9 +935,11 @@ def add_user():
     password = data.get("password")
     print(f"用户请求注册, 用户名: {username}, 密码: {password}")
     if not username or not password:
+        print(f"[操作] 管理员 {current_user.username} 添加用户 - 失败: 用户名或密码为空")
         return jsonify({"success": False, "message": "用户名或密码不能为空"})
     else:
         if add_user_to_db(username, password):
+            print(f"[操作] 管理员 {current_user.username} 添加用户 '{username}' - 成功")
             return jsonify(
                 {
                     "success": True,
@@ -894,6 +948,7 @@ def add_user():
                 }
             )
         else:
+            print(f"[操作] 管理员 {current_user.username} 添加用户 '{username}' - 失败: 用户名已存在")
             flash(f"用户名 {username} 已存在", "danger")
             return jsonify({"success": False, "message": "用户名已存在"})
 
@@ -905,10 +960,13 @@ def delete_user_route():
         data = request.get_json()
         user_id = data.get("user_id")
         if not user_id:
+            print(f"[操作] 管理员 {current_user.username} 删除用户 - 失败: 用户ID为空")
             return jsonify({"success": False, "message": "用户ID不能为空"})
         if remove_user_from_db(user_id):
+            print(f"[操作] 管理员 {current_user.username} 删除用户 ID={user_id} - 成功")
             return jsonify({"success": True, "message": "用户已删除"})
         else:
+            print(f"[操作] 管理员 {current_user.username} 删除用户 ID={user_id} - 失败: 用户不存在")
             return jsonify({"success": False, "message": "用户不存在"})
     else:
         flash("非法请求", "danger")
@@ -922,14 +980,17 @@ def delete_image_route():
         data = request.get_json()
         image_id = data.get("image_id")
         if not image_id:
+            print(f"[操作] 用户 {current_user.username} 删除图片 - 失败: 图片ID为空")
             return jsonify({"success": False, "message": "图片ID不能为空"})
         try:
             if del_image_by_id(image_id):
                 global vector_index
                 vector_index.remove_ids(np.array([int(image_id)], dtype=np.int64))
                 faiss.write_index(vector_index, "image_vector_db.index")
+                print(f"[操作] 用户 {current_user.username} 删除图片 {image_id} - 成功")
                 return jsonify({"success": True, "message": "图片已删除"})
             else:
+                print(f"[操作] 用户 {current_user.username} 删除图片 {image_id} - 失败: 图片不存在")
                 return jsonify({"success": False, "message": "图片不存在"})
         except Exception as e:
             print(f"删除图片时发生错误: {e}")
@@ -954,6 +1015,7 @@ def add_tag():
     data = request.get_json()
     image_id = data.get("image_id")
     tag = data.get("tag")
+    print(f"[操作] 用户 {current_user.username} 为图片 {image_id} 添加标签 '{tag}'")
     return add_tag_to_image(image_id, tag)
 
 
@@ -962,6 +1024,7 @@ def remove_tag():
     data = request.get_json()
     image_id = data.get("image_id")
     tag = data.get("tag")
+    print(f"[操作] 用户 {current_user.username} 从图片 {image_id} 删除标签 '{tag}'")
     return remove_tag_from_image(image_id, tag)
 
 
@@ -969,6 +1032,7 @@ def remove_tag():
 def toggle_like():
     data = request.get_json()
     image_id = data.get("image_id")
+    print(f"[操作] 用户 {current_user.username} 切换图片 {image_id} 的喜欢状态")
     return toggle_like_image(image_id, current_user.id)
 
 

@@ -1999,10 +1999,10 @@ video {
   animation: slide-out 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes toast-shrink {
-  to {
-    width: 0%;
-  }
+/* Higher specificity: override .toast-item animation when both classes present */
+
+.toast-item.animate-slide-out {
+  animation: slide-out 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .toast-progress-bar {
@@ -2010,7 +2010,24 @@ video {
   height: 3px;
   background: linear-gradient(to right, rgba(59, 130, 246, 0.6), rgba(59, 130, 246, 1));
   border-radius: 0 0 12px 12px;
-  animation: toast-shrink 3s linear forwards;
+}
+
+/* Toast entrance highlight glow */
+
+@keyframes toast-glow {
+  0% {
+    box-shadow: 0 0 28px rgba(59, 130, 246, 0.35), 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+
+  100% {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+}
+
+.toast-item {
+  animation: slide-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards,
+               toast-glow 1s ease-out 0.3s forwards;
+  transition: box-shadow 0.8s ease-out;
 }
 
 .selection\:bg-pink-500 *::-moz-selection {

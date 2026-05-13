@@ -180,7 +180,7 @@
                     <div class="flex flex-wrap -mx-4">
                         {% if galleries %}
                             {% for gallery in galleries %}
-                                <div class="w-1/2 md:w-1/4 xl:w-1/6 px-4 mb-8 relative group smooth--trans">
+                                <div data-gallery-name="{{ gallery.name }}" class="w-1/2 md:w-1/4 xl:w-1/6 px-4 mb-8 relative group smooth--trans">
                                     <div class="aspect-square rounded-lg overflow-hidden shadow-lg dark:shadow-md dark:shadow-zinc-500 smooth--trans cursor-pointer hover:opacity-75">
                                         <a href="{{ url_for('into_gallery', gallery_name=gallery.name) }}">
                                             {% if gallery.image_count == 0 %}
@@ -225,18 +225,16 @@
             </div>
         {% else %}
             <!--show images in gallery-->
-            {% if images %}
-                <div class="relative items-center top-20">
-                    <div class="flex flex-col items-center justify-center cursor-default">
-                        <p class="text-4xl font-light font-sans_light text-blue-300 dark:text-blue-300 hover:text-blue-500 dark:hover:text-gray-200 smooth--trans">
-                            {{ gallery_name }}
-                        </p>
-                        <p class="text-4xl font-bold  text-gray-800 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200 smooth--trans">
-                            共<span id="total-count">{{ total_count }}</span>张
-                        </p>
-                    </div>
+            <div class="relative items-center top-20">
+                <div class="flex flex-col items-center justify-center cursor-default">
+                    <p class="text-4xl font-light font-sans_light text-blue-300 dark:text-blue-300 hover:text-blue-500 dark:hover:text-gray-200 smooth--trans">
+                        {{ gallery_name }}
+                    </p>
+                    <p class="text-4xl font-bold text-gray-800 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200 smooth--trans">
+                        共<span id="total-count">{{ total_count }}</span>张
+                    </p>
                 </div>
-            {% endif %}
+            </div>
             {% if not phoneua %}
                 <div class="flex-grow px-5 smooth--trans">
                     <div class="container px-8 py-8 my-28 max-w-none">
@@ -421,6 +419,14 @@
                 <img class="modal-content" id="modalImage">
                 <div id="tagsContainer" class="tags"></div>
             </div>
+            <script>
+                var PAGE_STATE = {
+                    currentPage: {{ current_page }},
+                    totalPages: {{ total_pages }},
+                    sortBy: '{{ sort_by }}',
+                    order: '{{ order }}'
+                };
+            </script>
             <script src="../static/js/global.js"></script>
             <script>
         let scale = 1; // 初始化缩放比例

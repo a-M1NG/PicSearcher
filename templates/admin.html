@@ -257,11 +257,13 @@
                     password: formData.get('password')
                 };
 
+                var evId = 'add-user-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+                showToast('正在添加用户...', 'loading', { id: evId });
                 fetch('/register', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest' // 用于在后端识别AJAX请求
+                        'X-Requested-With': 'XMLHttpRequest'
                     },
                     body: JSON.stringify({
                         username: data.username,
@@ -271,19 +273,18 @@
                     .then(response => response.json())
                     .then(result => {
                         if (result.success) {
-                            //alert(result.message);
+                            showToast('用户已添加', 'success', { id: evId, replace: true });
                             addUserForm.classList.add('hidden');
                             addUserBtn.classList.remove('hidden');
                             registerForm.reset();
-                            // 更新用户列表
                             addUserToList(result.user);
                         } else {
-                            showToast(result.message, 'error');
+                            showToast(result.message, 'error', { id: evId, replace: true });
                         }
                     })
                     .catch(error => {
                         console.error('Error:', error);
-                        showToast('添加用户到列表发生错误，请稍后再试。', 'error');
+                        showToast('添加用户到列表发生错误，请稍后再试。', 'error', { id: evId, replace: true });
                     });
             });
 
@@ -319,6 +320,8 @@
             // 处理删除用户
             window.deleteUser = function (userId) {
                 if (confirm('确定要删除该用户吗？')) {
+                    var evId = 'del-user-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+                    showToast('正在删除用户...', 'loading', { id: evId });
                     fetch('/delete_user', {
                         method: 'POST',
                         headers: {
@@ -330,19 +333,18 @@
                         .then(response => response.json())
                         .then(result => {
                             if (result.success) {
-                                //alert(result.message);
-                                // 从列表中移除用户
+                                showToast('用户已删除', 'success', { id: evId, replace: true });
                                 const userItem = document.querySelector(`button[onclick="deleteUser('${userId}')"]`).closest('li');
                                 if (userItem) {
                                     userList.removeChild(userItem);
                                 }
                             } else {
-                                showToast(result.message, 'error');
+                                showToast(result.message, 'error', { id: evId, replace: true });
                             }
                         })
                         .catch(error => {
                             console.error('Error:', error);
-                            showToast('删除用户发生错误，请稍后再试。', 'error');
+                            showToast('删除用户发生错误，请稍后再试。', 'error', { id: evId, replace: true });
                         });
                 }
             }

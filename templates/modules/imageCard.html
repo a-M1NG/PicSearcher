@@ -49,10 +49,9 @@
       </div>
     </div>
 
-    <div class="absolute bottom-3 right-3">
-      <button id="more-btn-{{ image.id }}" class="w-7 h-7 rounded-full bg-transparent smooth--trans outline-none" onclick="toggleMoreMenu({{ image.id }}, event)">
-        <img src="../static/imgs/more_vert.svg" alt="more" class="hidden dark:block hover:opacity-70 smooth--trans" />
-        <img src="../static/imgs/more_vert_dark.svg" alt="more" class="block dark:hidden hover:opacity-70 smooth--trans" />
+    <div class="absolute bottom-3 right-3 z-10">
+      <button id="more-btn-{{ image.id }}" class="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 opacity-0 group-hover/tag-area:opacity-100 flex items-center justify-center smooth--trans outline-none" onclick="toggleMoreMenu({{ image.id }}, event)">
+        <img src="../static/imgs/more_vert.svg" alt="more" class="w-5 h-5" />
       </button>
       {% with id=image.id, like=image.like, gallery_name=gallery_name|default('') %}
         {% include './modules/moreMenu.html' %}

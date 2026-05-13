@@ -624,6 +624,7 @@ def remove_tag_from_image(image_id, tag):
                 tag_result = cursor.fetchone()
 
                 if not tag_result:
+                    print(f"[操作] 删除标签 - 失败: 标签 '{tag}' 不存在")
                     return jsonify({"success": False, "message": "Tag not found"})
 
                 tag_id = tag_result[0]
@@ -690,6 +691,7 @@ def add_tag_to_image(image_id, tag):
             )
             conn.commit()
         else:
+            print(f"[操作] 添加标签 - 失败: 图片 {image_id} 已存在标签 '{tag}'")
             return jsonify({"success": False, "duplicate": True})
 
         return jsonify({"success": True})
