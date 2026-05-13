@@ -1,6 +1,212 @@
+// ── Toast & Prompt system ───────────────────────────────────────
+(function() {
+    // Toast container
+    const tc = document.createElement('div');
+    tc.id = 'toast-container';
+    tc.className = 'fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none';
+    document.body.appendChild(tc);
+
+    // Prompt overlay
+    const html = `
+        <div id="prompt-overlay" class="hidden fixed inset-0 z-[9998] flex items-center justify-center bg-black/30 dark:bg-black/50 backdrop-blur-sm smooth--trans">
+            <div class="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 dark:border-gray-700/50 w-full max-w-md mx-4 overflow-visible">
+                <div class="px-6 pt-5 pb-2">
+                    <h3 id="prompt-title" class="text-lg font-semibold text-gray-800 dark:text-gray-100"></h3>
+                </div>
+                <div class="px-6 pb-2">
+                    <div class="relative">
+                        <input id="prompt-input" type="text" class="w-full h-10 pl-4 pr-10 text-sm rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-blue-400 smooth--trans" placeholder="" autocomplete="off" />
+                        <div id="prompt-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl shadow-lg max-h-40 overflow-y-auto z-50"></div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 px-6 py-4">
+                    <button id="prompt-cancel" class="px-5 py-2 text-sm font-medium rounded-xl text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 smooth--trans">取消</button>
+                    <button id="prompt-confirm" class="px-5 py-2 text-sm font-semibold rounded-xl bg-blue-500 hover:bg-blue-600 text-white shadow-md shadow-blue-500/20 smooth--trans">确认</button>
+                </div>
+            </div>
+        </div>`;
+    document.body.insertAdjacentHTML('beforeend', html);
+})();
+
+const ICONS = {
+    success: '<svg class="w-5 h-5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+    error: '<svg class="w-5 h-5 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>',
+    info: '<svg class="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>',
+    warning: '<svg class="w-5 h-5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>',
+    loading: '<svg class="animate-spin w-5 h-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>'
+};
+
+function showToast(message, type, opts) {
+    type = type || 'info';
+    opts = opts || {};
+    var isPersistent = opts.persistent || false;
+    var duration = opts.duration || 3000;
+    var container = document.getElementById('toast-container');
+    var toast = document.createElement('div');
+    toast.className = 'pointer-events-auto flex flex-col rounded-xl bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border border-gray-200/60 dark:border-gray-700/60 shadow-lg shadow-black/5 max-w-md animate-slide-in overflow-hidden';
+    var iconHTML = ICONS[type] || ICONS.info;
+    var closeBtn = type === 'loading' ? '' :
+        '<button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 smooth--trans flex-shrink-0" onclick="this.closest(\'.pointer-events-auto\').remove()"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>';
+    var body = document.createElement('div');
+    body.className = 'flex items-center gap-3 px-5 py-4';
+    body.innerHTML = iconHTML + '<span class="text-base text-gray-700 dark:text-gray-200 flex-1">' + message + '</span>' + closeBtn;
+    toast.appendChild(body);
+    var progressBar = null;
+    var removeTimer = null;
+    var remainingTime = duration;
+    var startTime = Date.now();
+
+    function removeToast() {
+        if (!toast.parentElement) return;
+        toast.classList.add('animate-slide-out');
+        setTimeout(function() { if (toast.parentElement) toast.remove(); }, 300);
+    }
+
+    if (!isPersistent) {
+        progressBar = document.createElement('div');
+        progressBar.className = 'toast-progress-bar';
+        progressBar.style.animationDuration = (duration / 1000) + 's';
+        toast.appendChild(progressBar);
+
+        removeTimer = setTimeout(removeToast, duration);
+
+        toast.addEventListener('mouseenter', function() {
+            if (progressBar) progressBar.style.animationPlayState = 'paused';
+            if (removeTimer) clearTimeout(removeTimer);
+            remainingTime = Math.max(0, duration - (Date.now() - startTime));
+        });
+
+        toast.addEventListener('mouseleave', function() {
+            if (progressBar) {
+                progressBar.style.animationPlayState = 'running';
+            }
+            startTime = Date.now();
+            duration = remainingTime;
+            removeTimer = setTimeout(removeToast, remainingTime);
+            if (progressBar) {
+                progressBar.style.animation = 'none';
+                progressBar.offsetHeight;
+                progressBar.style.animation = '';
+                progressBar.style.animationDuration = (remainingTime / 1000) + 's';
+                progressBar.style.width = (remainingTime / duration * 100) + '%';
+            }
+        });
+    }
+
+    container.appendChild(toast);
+    return toast;
+}
+
+let _promptResolve = null;
+
+function showPrompt(title, options, callback) {
+    options = options || {};
+    var overlay = document.getElementById('prompt-overlay');
+    var titleEl = document.getElementById('prompt-title');
+    var input = document.getElementById('prompt-input');
+    var suggestions = document.getElementById('prompt-suggestions');
+    var confirmBtn = document.getElementById('prompt-confirm');
+    var cancelBtn = document.getElementById('prompt-cancel');
+
+    titleEl.textContent = title;
+    input.value = options.defaultValue || '';
+    input.placeholder = options.placeholder || '';
+    suggestions.innerHTML = '';
+    suggestions.classList.add('hidden');
+    overlay.classList.remove('hidden');
+    setTimeout(function() { input.focus(); }, 100);
+
+    // Autocomplete
+    if (options.suggestions && options.suggestions.length > 0) {
+        var names = options.suggestions;
+        var filterFn = function() {
+            var val = input.value.toLowerCase();
+            var filtered = names.filter(function(n) { return n.toLowerCase().includes(val); });
+            suggestions.innerHTML = '';
+            if (filtered.length > 0 && val) {
+                suggestions.classList.remove('hidden');
+                filtered.forEach(function(name) {
+                    var div = document.createElement('div');
+                    div.className = 'px-4 py-2 text-sm cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600 smooth--trans text-gray-800 dark:text-gray-200';
+                    div.textContent = name;
+                    div.onclick = function() {
+                        input.value = name;
+                        suggestions.classList.add('hidden');
+                        confirm();
+                    };
+                    suggestions.appendChild(div);
+                });
+            } else {
+                suggestions.classList.add('hidden');
+            }
+        };
+        input.addEventListener('input', filterFn);
+        input.addEventListener('focus', filterFn);
+    }
+
+    var cleanup = function() {
+        overlay.classList.add('hidden');
+        input.value = '';
+        suggestions.innerHTML = '';
+        suggestions.classList.add('hidden');
+    };
+
+    var confirm = function() {
+        var val = input.value.trim();
+        cleanup();
+        if (callback) callback(val);
+    };
+
+    confirmBtn.onclick = confirm;
+    cancelBtn.onclick = function() {
+        cleanup();
+        if (callback) callback(null);
+    };
+
+    input.onkeydown = function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); confirm(); }
+        if (e.key === 'Escape') { e.preventDefault(); cancelBtn.click(); }
+    };
+
+    overlay.onclick = function(e) {
+        if (e.target === overlay) cancelBtn.click();
+    };
+}
+
+function showConfirm(message, callback) {
+    var overlay = document.getElementById('prompt-overlay');
+    var titleEl = document.getElementById('prompt-title');
+    var input = document.getElementById('prompt-input');
+    var suggestions = document.getElementById('prompt-suggestions');
+    var confirmBtn = document.getElementById('prompt-confirm');
+    var cancelBtn = document.getElementById('prompt-cancel');
+
+    titleEl.textContent = message;
+    input.classList.add('hidden');
+    suggestions.classList.add('hidden');
+    overlay.classList.remove('hidden');
+
+    var cleanup = function() {
+        overlay.classList.add('hidden');
+        input.classList.remove('hidden');
+    };
+
+    confirmBtn.onclick = function() { cleanup(); if (callback) callback(true); };
+    cancelBtn.onclick = function() { cleanup(); if (callback) callback(false); };
+
+    document.onkeydown = function(e) {
+        if (e.key === 'Escape') { e.preventDefault(); cancelBtn.click(); }
+        if (e.key === 'Enter') { e.preventDefault(); confirmBtn.click(); }
+    };
+
+    overlay.onclick = function(e) {
+        if (e.target === overlay) cancelBtn.click();
+    };
+}
+
 function toggleDarkMode() {
     document.documentElement.classList.toggle('dark');
-    
+
     fetch('/toggle_darkmode', {
         method: 'POST',
         headers: {
@@ -114,7 +320,7 @@ function submitTag(imageId) {
     // 验证标签
     const tagRegex = /^[a-zA-Z0-9\u4e00-\u9fa5\s]+$/;
     if (!newTag || !tagRegex.test(newTag)) {
-        alert('标签无效！请输入有效的标签。');
+        showToast('标签无效！请输入有效的标签。', 'warning');
         return;
     }
 
@@ -153,15 +359,15 @@ function submitTag(imageId) {
                 }
             } else {
                 if (data.duplicate) {
-                    alert('标签已存在，请勿重复添加');
+                    showToast('标签已存在，请勿重复添加', 'warning');
                 } else {
-                    alert('标签添加失败，请稍后再试');
+                    showToast('标签添加失败，请稍后再试', 'error');
                 }
             }
         })
         .catch(error => {
             console.error('Error adding tag:', error);
-            alert('发生错误，请稍后再试');
+            showToast('发生错误，请稍后再试', 'error');
         });
 
     // 清理并隐藏输入区域
@@ -179,34 +385,27 @@ function submitTag(imageId) {
 }
 
 function deleteTag(imageID, tagName) {
-    //add a confirm dialog
-    if (!confirm(`确定要删除标签'${tagName}'吗？`)) {
-        return;
-    }
-    fetch('/remove_tag', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            image_id: imageID,
-            tag: tagName
+    showConfirm("确定要删除标签'" + tagName + "'吗？", function(ok) {
+        if (!ok) return;
+        fetch('/remove_tag', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_id: imageID, tag: tagName })
         })
-    })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Remove the tag from the displayed tags
-                const tagElement = document.getElementById(`tag-${tagName}-${imageID}`);
-                tagElement.remove();
-            } else {
-                alert('删除标签失败，请稍后再试');
-            }
-        })
-        .catch(error => {
-            console.error('Error deleting tag:', error);
-            alert('发生错误，请稍后再试');
-        });
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    var el = document.getElementById('tag-' + tagName + '-' + imageID);
+                    if (el) el.remove();
+                } else {
+                    showToast('删除标签失败，请稍后再试', 'error');
+                }
+            })
+            .catch(function(error) {
+                console.error('Error deleting tag:', error);
+                showToast('发生错误，请稍后再试', 'error');
+            });
+    });
 }
 
 
@@ -266,18 +465,18 @@ function toggleLike(imageID) {
         .then(data => {
             console.log("Response from server:", data);
             if (!data.success) {
-                alert('操作失败，请稍后再试');
+                showToast('操作失败，请稍后再试', 'error');
             }
         })
         .catch(error => {
             console.error('Error toggling like:', error);
-            alert('发生错误，请稍后再试');
+            showToast('发生错误，请稍后再试', 'error');
         });
 }
 
 function toggleMoreMenu(id, event) {
     event.stopPropagation();
-    // Close any other open more menus
+    // Close any other open more menus (image and gallery)
     document.querySelectorAll('.more-menu').forEach(menu => {
         if (menu.id !== 'more-menu-' + id) {
             menu.classList.add('hidden');
@@ -301,34 +500,186 @@ function toggleMoreMenu(id, event) {
 }
 
 function deleteImage(imageId) {
-    if (!confirm('确定要删除该图片吗？此操作不可撤销。')) {
-        return;
+    showConfirm('确定要删除该图片吗？此操作不可撤销。', function(ok) {
+        if (!ok) return;
+        var menu = document.getElementById('more-menu-' + imageId);
+        if (menu) menu.classList.add('hidden');
+
+        fetch('/delete_image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_id: imageId })
+        })
+            .then(function(response) { return response.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    showToast(data.message || '删除图片失败', 'error');
+                }
+            })
+            .catch(function(error) {
+                console.error('Error deleting image:', error);
+                showToast('发生错误，请稍后再试', 'error');
+            });
+    });
+}
+
+function toggleGalleryMenu(galleryName, event) {
+    event.stopPropagation();
+    // Close any other open menus
+    document.querySelectorAll('.more-menu').forEach(menu => {
+        if (menu.id !== 'gallery-menu-' + galleryName) {
+            menu.classList.add('hidden');
+        }
+    });
+    const menu = document.getElementById('gallery-menu-' + galleryName);
+    if (!menu) return;
+    menu.classList.toggle('hidden');
+    if (!menu.classList.contains('hidden')) {
+        setTimeout(() => {
+            const handler = function(e) {
+                if (!menu.contains(e.target)) {
+                    menu.classList.add('hidden');
+                    document.removeEventListener('click', handler);
+                }
+            };
+            document.addEventListener('click', handler);
+        }, 0);
     }
-    // Close the menu
+}
+
+function renameGallery(oldName) {
+    showPrompt('修改相册名称', { defaultValue: oldName, placeholder: '输入新的相册名称' }, function(newName) {
+        if (!newName || newName.trim() === '' || newName.trim() === oldName) return;
+        fetch('/rename_gallery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ old_name: oldName, new_name: newName.trim() })
+        })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.success) { location.reload(); }
+                else { showToast(d.message || '重命名失败', 'error'); }
+            })
+            .catch(function(e) { console.error(e); showToast('发生错误', 'error'); });
+    });
+}
+
+function deleteGallery(galleryName) {
+    showConfirm('确定要删除相册 "' + galleryName + '" 吗？图片不会被删除，将移至未归类。', function(ok) {
+        if (!ok) return;
+        fetch('/delete_gallery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gallery_name: galleryName })
+        })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.success) { location.reload(); }
+                else { showToast(d.message || '删除失败', 'error'); }
+            })
+            .catch(function(e) { console.error(e); showToast('发生错误', 'error'); });
+    });
+}
+
+function removeImageFromGallery(imageId, galleryName) {
+    showConfirm('确定要从 "' + galleryName + '" 中移除此图片吗？', function(ok) {
+        if (!ok) return;
+        var menu = document.getElementById('more-menu-' + imageId);
+        if (menu) menu.classList.add('hidden');
+        fetch('/remove_image_from_gallery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_id: imageId, gallery_name: galleryName })
+        })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.success) {
+                    location.reload();
+                } else { showToast(d.message || '移除失败', 'error'); }
+            })
+            .catch(function(e) { console.error(e); showToast('发生错误', 'error'); });
+    });
+}
+
+function showGalleryInput(imageId) {
+    // Close image more menu
+    var menu = document.getElementById('more-menu-' + imageId);
+    if (menu) menu.classList.add('hidden');
+    // Fetch gallery names for autocomplete, then show styled prompt
+    fetch('/get_galleries')
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            showPrompt('添加到相册', {
+                placeholder: '输入相册名称',
+                suggestions: d.galleries || []
+            }, function(galleryName) {
+                if (!galleryName || !galleryName.trim()) return;
+                submitAddToGallery(imageId, galleryName.trim());
+            });
+        });
+}
+
+function submitAddToGallery(imageId, galleryName) {
+    fetch('/add_image_to_gallery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_id: imageId, gallery_name: galleryName })
+    })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d.success) {
+                showToast('已添加到相册', 'success');
+            } else if (d.duplicate) {
+                showToast('图片已在该相册中', 'info');
+            } else {
+                showToast(d.message || '添加失败', 'error');
+            }
+        })
+        .catch(function(e) {
+            console.error('Error adding to gallery:', e);
+            showToast('发生错误', 'error');
+        });
+}
+
+function setGalleryCover(imageId, galleryName) {
     const menu = document.getElementById('more-menu-' + imageId);
     if (menu) menu.classList.add('hidden');
 
-    fetch('/delete_image', {
+    fetch('/set_gallery_cover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image_id: imageId })
+        body: JSON.stringify({ image_id: imageId, gallery_name: galleryName })
     })
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                const card = document.getElementById('image-' + imageId);
-                if (card) card.remove();
-                // 更新总数
-                const countEl = document.getElementById('total-count');
-                if (countEl) {
-                    countEl.textContent = Math.max(0, parseInt(countEl.textContent) - 1);
-                }
+                // Brief visual feedback - the cover thumbnail will update on next page load
+                showToast('封面已更新', 'success');
             } else {
-                alert(data.message || '删除图片失败，请稍后再试');
+                showToast(data.message || '设置封面失败', 'error');
             }
         })
         .catch(error => {
-            console.error('Error deleting image:', error);
-            alert('发生错误，请稍后再试');
+            console.error('Error setting cover:', error);
+            showToast('发生错误，请稍后再试', 'error');
         });
+}
+
+function createGallery() {
+    showPrompt('创建新相册', { placeholder: '输入新相册名称' }, function(name) {
+        if (!name || name.trim() === '') return;
+        fetch('/create_gallery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name.trim() })
+        })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.success) { location.href = '/gallery-' + encodeURIComponent(name.trim()) + '/'; }
+                else { showToast(d.message || '创建失败', 'error'); }
+            })
+            .catch(function(e) { console.error(e); showToast('发生错误', 'error'); });
+    });
 }

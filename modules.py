@@ -267,24 +267,37 @@ def get_gallery_images(gallery_name, page, uid, per_page=30):
 def isGalleyExist(gallery_name):
     conn = mysql.connector.connect(**DB_CONFIG)
     cursor = conn.cursor()
-    query = "SELECT i.hash FROM image i JOIN gallery_image gi on i.id = gi.image_id JOIN gallery g on gi.gallery_id = g.id WHERE g.name = %s LIMIT 1"
-    cursor.execute(query, (gallery_name,))
-    result = cursor.fetchone()
-    conn.close()
-    if not result:
+    # Check if gallery row exists at all
+    cursor.execute("SELECT id FROM gallery WHERE name = %s", (gallery_name,))
+    if not cursor.fetchone():
+        conn.close()
         return False
-    return os.path.exists(get_image_path_by_hash(result[0]))
+    # If has images, verify at least one file exists on disk
+    cursor.execute(
+        "SELECT i.hash FROM image i JOIN gallery_image gi on i.id = gi.image_id "
+        "JOIN gallery g on gi.gallery_id = g.id WHERE g.name = %s LIMIT 1",
+        (gallery_name,),
+    )
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return True  # Empty gallery — still valid
+    return os.path.exists(get_image_path_by_hash(row[0]))
 
 
-def get_all_galleries() -> list[str]:
+def get_all_galleries(sort_by="name", order="asc") -> list[dict]:
     conn = mysql.connector.connect(**DB_CONFIG)
     cursor = conn.cursor()
-    query = "SELECT name FROM gallery"
+    if sort_by == "created":
+        direction = "DESC" if order == "desc" else "ASC"
+        query = f"SELECT g.name, COUNT(gi.image_id) FROM gallery g LEFT JOIN gallery_image gi ON g.id = gi.gallery_id GROUP BY g.id, g.name ORDER BY g.id {direction}"
+    else:
+        direction = "DESC" if order == "desc" else "ASC"
+        query = f"SELECT g.name, COUNT(gi.image_id) FROM gallery g LEFT JOIN gallery_image gi ON g.id = gi.gallery_id GROUP BY g.id, g.name ORDER BY g.name {direction}"
     cursor.execute(query)
     results = cursor.fetchall()
     conn.close()
-    gals = [row[0] for row in results if isGalleyExist(row[0])]
-    gals.sort()
+    gals = [{"name": row[0], "image_count": row[1]} for row in results if isGalleyExist(row[0]) and not is_gallery_protected(row[0])]
     print(f"galleries: {gals}")
     return gals
 
@@ -292,11 +305,218 @@ def get_all_galleries() -> list[str]:
 def get_galleries_count():
     conn = mysql.connector.connect(**DB_CONFIG)
     cursor = conn.cursor()
-    query = "SELECT COUNT(*) FROM gallery"
+    query = "SELECT COUNT(*) FROM gallery WHERE name NOT IN ('上传图片')"
     cursor.execute(query)
     result = cursor.fetchone()
     conn.close()
     return result[0]
+
+
+def set_gallery_cover(image_id, gallery_name):
+    """Set the cover image for a gallery. Returns True if successful."""
+    if is_gallery_protected(gallery_name):
+        return False
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE gallery SET cover_image_id = %s WHERE name = %s",
+        (image_id, gallery_name),
+    )
+    affected = cursor.rowcount
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return affected > 0
+
+
+def get_all_gallery_names():
+    """Return all real gallery names (excluding special virtual ones)."""
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    query = "SELECT name FROM gallery ORDER BY name"
+    cursor.execute(query)
+    results = cursor.fetchall()
+    conn.close()
+    return [row[0] for row in results if not is_gallery_protected(row[0])]
+
+
+def is_gallery_protected(gallery_name):
+    return gallery_name in ("所有图片", "未归类", "上传图片")
+
+
+def rename_gallery(old_name, new_name):
+    if is_gallery_protected(old_name) or is_gallery_protected(new_name):
+        return False
+    if not new_name or not new_name.strip():
+        return False
+    new_name = new_name.strip()
+    if new_name in get_all_gallery_names():
+        return False
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE gallery SET name = %s WHERE name = %s", (new_name, old_name))
+    affected = cursor.rowcount
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return affected > 0
+
+
+def delete_gallery_by_name(gallery_name):
+    if is_gallery_protected(gallery_name):
+        return False
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM gallery WHERE name = %s", (gallery_name,))
+    affected = cursor.rowcount
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return affected > 0
+
+
+def create_gallery_if_not_exists(gallery_name):
+    """Returns (gid, is_new) tuple. is_new is True only when a new gallery was created."""
+    if is_gallery_protected(gallery_name):
+        return None, False
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM gallery WHERE name = %s", (gallery_name,))
+    row = cursor.fetchone()
+    is_new = False
+    if row:
+        gid = row[0]
+    else:
+        cursor.execute("INSERT INTO gallery (name) VALUES (%s)", (gallery_name,))
+        conn.commit()
+        gid = cursor.lastrowid
+        is_new = True
+    cursor.close()
+    conn.close()
+    return gid, is_new
+
+
+def add_image_to_gallery(image_id, gallery_name):
+    if is_gallery_protected(gallery_name):
+        return False
+    gid, _ = create_gallery_if_not_exists(gallery_name)
+    if gid is None:
+        return False
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    try:
+        # Check if already in gallery
+        cursor.execute(
+            "SELECT 1 FROM gallery_image WHERE image_id = %s AND gallery_id = %s",
+            (image_id, gid),
+        )
+        if cursor.fetchone():
+            return "duplicate"
+        cursor.execute(
+            "INSERT INTO gallery_image (image_id, gallery_id) VALUES (%s, %s)",
+            (image_id, gid),
+        )
+        conn.commit()
+        ok = True
+    except Exception:
+        ok = False
+    finally:
+        cursor.close()
+        conn.close()
+    return ok
+
+
+def remove_image_from_gallery(image_id, gallery_name):
+    if is_gallery_protected(gallery_name):
+        return False
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute(
+        "DELETE gi FROM gallery_image gi JOIN gallery g ON gi.gallery_id = g.id "
+        "WHERE g.name = %s AND gi.image_id = %s",
+        (gallery_name, image_id),
+    )
+    affected = cursor.rowcount
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return affected > 0
+
+
+def get_all_images_count():
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM image")
+    result = cursor.fetchone()
+    conn.close()
+    return result[0]
+
+
+def get_all_images(page, uid, per_page=30):
+    offset = (page - 1) * per_page
+    with mysql.connector.connect(**DB_CONFIG) as conn:
+        with conn.cursor() as cursor:
+            query = """
+                SELECT
+                    i.hash,
+                    i.id,
+                    (SELECT GROUP_CONCAT(t.name) FROM tag t
+                     JOIN image_tag it ON t.id = it.tag_id
+                     WHERE it.image_id = i.id) AS tags,
+                    EXISTS (SELECT 1 FROM user_liked ul
+                            WHERE ul.image_id = i.id AND ul.uid = %s) AS liked
+                FROM image i
+                ORDER BY i.id
+                LIMIT %s OFFSET %s
+            """
+            cursor.execute(query, (uid, per_page, offset))
+            results = cursor.fetchall()
+    images = []
+    for row in results:
+        tags = row[2].split(",") if row[2] else []
+        images.append(MImage(filehash=row[0], tags=tags, id=row[1], like=row[3]))
+    return images
+
+
+def get_uncategorized_images_count():
+    conn = mysql.connector.connect(**DB_CONFIG)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT COUNT(*) FROM image i "
+        "WHERE NOT EXISTS (SELECT 1 FROM gallery_image gi WHERE gi.image_id = i.id)"
+    )
+    result = cursor.fetchone()
+    conn.close()
+    return result[0]
+
+
+def get_uncategorized_images(page, uid, per_page=30):
+    offset = (page - 1) * per_page
+    with mysql.connector.connect(**DB_CONFIG) as conn:
+        with conn.cursor() as cursor:
+            query = """
+                SELECT
+                    i.hash,
+                    i.id,
+                    (SELECT GROUP_CONCAT(t.name) FROM tag t
+                     JOIN image_tag it ON t.id = it.tag_id
+                     WHERE it.image_id = i.id) AS tags,
+                    EXISTS (SELECT 1 FROM user_liked ul
+                            WHERE ul.image_id = i.id AND ul.uid = %s) AS liked
+                FROM image i
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM gallery_image gi WHERE gi.image_id = i.id
+                )
+                ORDER BY i.id
+                LIMIT %s OFFSET %s
+            """
+            cursor.execute(query, (uid, per_page, offset))
+            results = cursor.fetchall()
+    images = []
+    for row in results:
+        tags = row[2].split(",") if row[2] else []
+        images.append(MImage(filehash=row[0], tags=tags, id=row[1], like=row[3]))
+    return images
 
 
 def get_image_path_by_hash(image_hash):

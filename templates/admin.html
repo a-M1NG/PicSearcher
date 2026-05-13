@@ -278,12 +278,12 @@
                             // 更新用户列表
                             addUserToList(result.user);
                         } else {
-                            alert(result.message);
+                            showToast(result.message, 'error');
                         }
                     })
                     .catch(error => {
                         console.error('Error:', error);
-                        alert('添加用户到列表发生错误，请稍后再试。');
+                        showToast('添加用户到列表发生错误，请稍后再试。', 'error');
                     });
             });
 
@@ -337,12 +337,12 @@
                                     userList.removeChild(userItem);
                                 }
                             } else {
-                                alert(result.message);
+                                showToast(result.message, 'error');
                             }
                         })
                         .catch(error => {
                             console.error('Error:', error);
-                            alert('删除用户发生错误，请稍后再试。');
+                            showToast('删除用户发生错误，请稍后再试。', 'error');
                         });
                 }
             }

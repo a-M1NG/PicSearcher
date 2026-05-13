@@ -34,6 +34,72 @@
 
 <body
     class="bg-gradient-to-tr from-blue-500 to-purple-500 dark:from-gray-800 dark:to-indigo-700 font-sans_light dark:font-sans_light smooth--trans flex flex-col min-h-screen">
+    <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+    <script>
+        function showToast(message, type) {
+            type = type || 'info';
+            var icons = {
+                success: '<svg class="w-5 h-5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+                error: '<svg class="w-5 h-5 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>',
+                info: '<svg class="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>',
+                warning: '<svg class="w-5 h-5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>',
+                loading: '<svg class="animate-spin w-5 h-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>'
+            };
+            var container = document.getElementById('toast-container');
+            var toast = document.createElement('div');
+            toast.className = 'pointer-events-auto flex flex-col rounded-xl bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border border-gray-200/60 dark:border-gray-700/60 shadow-lg shadow-black/5 max-w-md animate-slide-in overflow-hidden';
+            var iconHTML = icons[type] || icons.info;
+            var closeBtn = type === 'loading' ? '' :
+                '<button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 smooth--trans flex-shrink-0" onclick="this.closest(\'.pointer-events-auto\').remove()"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>';
+            var body = document.createElement('div');
+            body.className = 'flex items-center gap-3 px-5 py-4';
+            body.innerHTML = iconHTML + '<span class="text-base text-gray-700 dark:text-gray-200 flex-1">' + message + '</span>' + closeBtn;
+            toast.appendChild(body);
+            var duration = 3000;
+            var progressBar = null;
+            var removeTimer = null;
+            var remainingTime = duration;
+            var startTime = Date.now();
+
+            function removeToast() {
+                if (!toast.parentElement) return;
+                toast.classList.add('animate-slide-out');
+                setTimeout(function() { if (toast.parentElement) toast.remove(); }, 300);
+            }
+
+            if (type !== 'loading') {
+                progressBar = document.createElement('div');
+                progressBar.className = 'toast-progress-bar';
+                progressBar.style.animationDuration = (duration / 1000) + 's';
+                toast.appendChild(progressBar);
+
+                removeTimer = setTimeout(removeToast, duration);
+
+                toast.addEventListener('mouseenter', function() {
+                    if (progressBar) progressBar.style.animationPlayState = 'paused';
+                    if (removeTimer) clearTimeout(removeTimer);
+                    remainingTime = Math.max(0, duration - (Date.now() - startTime));
+                });
+
+                toast.addEventListener('mouseleave', function() {
+                    if (progressBar) progressBar.style.animationPlayState = 'running';
+                    startTime = Date.now();
+                    duration = remainingTime;
+                    removeTimer = setTimeout(removeToast, remainingTime);
+                    if (progressBar) {
+                        progressBar.style.animation = 'none';
+                        progressBar.offsetHeight;
+                        progressBar.style.animation = '';
+                        progressBar.style.animationDuration = (remainingTime / 1000) + 's';
+                        progressBar.style.width = (remainingTime / duration * 100) + '%';
+                    }
+                });
+            }
+
+            container.appendChild(toast);
+            return toast;
+        }
+    </script>
     <nav
         class="fixed top-4 left-1/2 transform -translate-x-1/2 flex backdrop-blur bg-opacity-50 bg-pink-100 smooth--trans dark:bg-pink-400 dark:shadow-pink-400/40 dark:shadow-md dark:bg-opacity-50 w-full max-w-6xl mx-auto rounded-full z-10 px-6 py-2 shadow-md justify-between items-center">
         <div class="flex items-center space-x-4">
@@ -122,21 +188,6 @@
             </svg>
         </button>
     </nav>
-    <div id="loadingOverlay" class="hidden fixed inset-0 z-50 flex items-center justify-center">
-        <div class="absolute inset-0 bg-black bg-opacity-50"></div>
-
-        <div
-            class="relative flex flex-col items-center justify-center p-8 bg-gray-800 bg-opacity-75 rounded-lg shadow-xl">
-            <svg class="animate-spin h-12 w-12 text-white" xmlns="http://www.w3.org/2000/svg" fill="none"
-                viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
-                </path>
-            </svg>
-            <p id="loadingText" class="mt-4 text-white text-lg font-semibold">上传中...</p>
-        </div>
-    </div>
     <div class="flex-grow flex items-center justify-center max-w-none w-full">
         <div class="text-center w-full">
             <div class="flex items-center justify-center mb-6">
@@ -317,12 +368,7 @@
                         formData.append('images', file);
                     }
 
-                    // --- 控制遮罩层 ---
-                    const loadingOverlay = document.getElementById('loadingOverlay');
-
-                    // 1. 在上传开始前，显示遮罩层并禁止页面滚动
-                    loadingOverlay.classList.remove('hidden');
-                    document.body.style.overflow = 'hidden';
+                    const loadingToast = showToast('上传中...', 'loading');
 
                     try {
                         const response = await fetch("{{ url_for('upload_images') }}", {
@@ -333,27 +379,18 @@
                         const result = await response.json();
 
                         if (response.ok) {
-                            // 如果需要，可以在这里显示一个短暂的成功提示
-                            // 比如用 alert 或者更优雅的 toast 通知
-                            alert(result.message || '上传成功！');
+                            loadingToast.remove();
+                            showToast(result.message || '上传成功！', 'success');
                         } else {
                             throw new Error(result.message || '上传失败，请查看服务器日志。');
                         }
 
                     } catch (error) {
-                        // 2. 修改错误处理逻辑，不再对 "Failed to fetch" 弹出alert
-                        // 只有在遮罩层仍然可见时才提示错误（意味着不是用户主动导航离开导致的）
-                        if (!loadingOverlay.classList.contains('hidden')) {
-                            console.error('Upload error:', error);
-                            alert(error.message);
-                        } else {
-                            console.error('Fetch was cancelled by user navigation.');
+                        if (loadingToast.parentElement) {
+                            loadingToast.remove();
+                            showToast(error.message, 'error');
                         }
                     } finally {
-                        // 3. **无论成功或失败**，在最后都隐藏遮罩层并恢复页面滚动
-                        loadingOverlay.classList.add('hidden');
-                        document.body.style.overflow = '';
-
                         // 清空文件输入框的值
                         imageUploader.value = '';
                     }
