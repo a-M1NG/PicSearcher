@@ -181,7 +181,7 @@ function showPrompt(title, options, callback) {
                 if (showCreateIfNew && names.indexOf(val) === -1) {
                     suggestions.classList.remove('hidden');
                     var createDiv = document.createElement('div');
-                    createDiv.className = 'px-4 py-2 text-sm cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 smooth--trans text-blue-600 dark:text-blue-400 font-medium border-t border-gray-100 dark:border-gray-600 bg-white dark:bg-gray-700';
+                    createDiv.className = 'px-4 py-2 text-sm cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 smooth--trans text-gray-700 dark:text-white font-medium border-t border-gray-100 dark:border-gray-600 bg-white dark:bg-gray-700';
                     createDiv.textContent = '+ ' + createLabel + ' “' + val + '”';
                     createDiv.onclick = function () {
                         input.value = val;
@@ -704,11 +704,13 @@ function appendGalleryCard(gallery) {
         ? '<div class="w-full h-full flex items-center justify-center bg-gray-100 dark:bg-gray-700"><span class="text-lg font-semibold text-gray-400 dark:text-gray-500">空相册</span></div>'
         : '<img src="' + coverUrl + '" class="object-cover w-full h-full">';
     var html = '<div data-gallery-name="' + gallery.name + '" class="w-1/2 md:w-1/4 xl:w-1/6 px-4 mb-8 relative group smooth--trans" style="opacity:0;transform:scale(0.95);transition:opacity 0.3s ease,transform 0.3s ease">' +
-        '<div class="aspect-square rounded-lg overflow-hidden shadow-lg dark:shadow-md dark:shadow-zinc-500 smooth--trans cursor-pointer hover:opacity-75">' +
-        '<a href="' + galleryUrl + '">' + coverContent + '</a></div>' +
-        '<div class="absolute bottom-[calc(2rem+0.5rem)] right-4 z-10">' +
-        '<button onclick="toggleGalleryMenu(\'' + gallery.name + '\', event)" class="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center smooth--trans">' +
-        '<img src="../static/imgs/more_vert.svg" class="w-5 h-5"></button>' + menuHtml + '</div>' +
+        '<div class="aspect-square rounded-lg overflow-hidden shadow-lg dark:shadow-md dark:shadow-zinc-500 smooth--trans cursor-pointer relative group/cover">' +
+        '<a href="' + galleryUrl + '" class="block w-full h-full group-hover/cover:opacity-75 smooth--trans">' + coverContent + '</a>' +
+        '<div class="absolute bottom-3 right-3 z-10">' +
+        '<button onclick="toggleGalleryMenu(\'' + gallery.name + '\', event)" class="group/more w-8 h-8 hover:w-[80px] rounded-full bg-black/40 hover:bg-black/60 opacity-0 group-hover/cover:opacity-100 flex items-center overflow-hidden transition-all duration-300 ease-in-out pl-6">' +
+        '<span class="whitespace-nowrap text-white text-sm opacity-0 group-hover/more:opacity-100 transition-opacity duration-150">更多</span>' +
+        '<img src="../static/imgs/more_vert.svg" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 flex-shrink-0"></button>' + menuHtml + '</div>' +
+        '</div>' +
         '<div class="mt-2 text-lg font-bold text-center w-auto"><a href="' + galleryUrl + '">' +
         '<span class="cursor-pointer smooth--trans text-gray-600 dark:text-gray-400 hover:underline hover:text-gray-500 dark:hover:text-gray-300">' + gallery.name + '</span></a></div></div>';
     var addBtn = grid.querySelector('.flex.justify-center.mt-4');

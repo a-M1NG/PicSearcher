@@ -50,8 +50,9 @@
     </div>
 
     <div class="absolute bottom-3 right-3 z-10">
-      <button id="more-btn-{{ image.id }}" class="w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 opacity-0 group-hover/tag-area:opacity-100 flex items-center justify-center smooth--trans outline-none" onclick="toggleMoreMenu({{ image.id }}, event)">
-        <img src="../static/imgs/more_vert.svg" alt="more" class="w-5 h-5" />
+      <button id="more-btn-{{ image.id }}" onclick="toggleMoreMenu({{ image.id }}, event)" class="group/more w-8 h-8 hover:w-[80px] rounded-full bg-black/40 hover:bg-black/60 opacity-0 group-hover/tag-area:opacity-100 flex items-center overflow-hidden outline-none transition-all duration-300 ease-in-out pl-6">
+        <span class="whitespace-nowrap text-white text-sm opacity-0 group-hover/more:opacity-100 transition-opacity duration-150">更多</span>
+        <img src="../static/imgs/more_vert.svg" alt="more" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 flex-shrink-0" />
       </button>
       {% with id=image.id, like=image.like, gallery_name=gallery_name|default('') %}
         {% include './modules/moreMenu.html' %}
