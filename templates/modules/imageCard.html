@@ -1,4 +1,11 @@
 <div id="image-{{ image.id }}" class="flex flex-row relative backdrop-blur-sm bg-white dark:bg-gray-800 rounded-3xl shadow-lg overflow-hidden group sm:w-96 sm:h-40 lg:w-[480px] lg:h-[240px] xl:w-[560px] xl:h-[280px]">
+  <!-- Multi-select checkbox (hidden until multi-select mode) -->
+  <div class="multi-select-checkbox absolute top-3 left-3 z-20">
+    <input type="checkbox" id="select-{{ image.id }}"
+           class="w-5 h-5 rounded border-2 border-white/80 bg-black/30 checked:bg-blue-500 checked:border-blue-500 cursor-pointer focus:ring-2 focus:ring-blue-400/50 accent-blue-500"
+           onclick="event.stopPropagation(); toggleImageSelection({{ image.id }})"
+           data-image-id="{{ image.id }}" />
+  </div>
   <!-- Image Area -->
   <div class="bg-gray-300 dark:bg-gray-700 flex-shrink-0 h-full w-1/2 group-hover:bg-gray-200 dark:group-hover:bg-gray-600 relative group smooth--trans group/image-content">
     <img src="{{ url_for('get_image', image_hash=image.filehash) }}" alt="Image" class="absolute inset-0 w-full h-full object-scale-down rounded-t-lg rounded-l-lg rounded-tr-none group-hover:opacity-80 smooth--trans relative" onclick="openModal('{{ url_for('get_original_image', image_hash=image.filehash) }}', '{{ image.filehash }}')" />

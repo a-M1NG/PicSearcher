@@ -16,6 +16,7 @@
                 <div class="px-6 pb-2">
                     <div class="relative">
                         <input id="prompt-input" type="text" class="w-full h-10 pl-4 pr-10 text-sm rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-blue-400 smooth--trans" placeholder="" autocomplete="off" />
+                        <input id="prompt-input2" type="password" class="hidden w-full h-10 pl-4 pr-10 text-sm rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400/50 focus:border-blue-400 smooth--trans mt-2" placeholder="" autocomplete="off" />
                         <div id="prompt-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl shadow-lg max-h-40 overflow-y-auto z-50"></div>
                     </div>
                 </div>
@@ -46,12 +47,38 @@ function showToast(message, type, opts) {
     var toastId = opts.id || null;
     var container = document.getElementById('toast-container');
 
-    // Remove existing toast with same ID (completion replaces loading)
-    if (toastId) {
+    // Update existing toast in-place when replace is true
+    if (toastId && opts.replace) {
         var existing = container.querySelector('[data-toast-id="' + toastId + '"]');
         if (existing) {
-            existing.classList.add('animate-slide-out');
-            setTimeout(function () { if (existing.parentElement) existing.remove(); }, 300);
+            // Clear old timer
+            if (existing._removeTimer) { clearTimeout(existing._removeTimer); existing._removeTimer = null; }
+            // Update body content (icon + message + close button)
+            var newCloseBtn = type === 'loading' ? '' :
+                '<button class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 smooth--trans flex-shrink-0" onclick="var t=this.closest(\'.toast-item\');if(t){t.classList.add(\'animate-slide-out\');setTimeout(function(){t.remove();},300);}"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>';
+            var bodyEl = existing.querySelector('.flex.items-center');
+            if (bodyEl) bodyEl.innerHTML = (ICONS[type] || ICONS.info) + '<span class="text-base text-gray-700 dark:text-gray-200 flex-1">' + message + '</span>' + newCloseBtn;
+            // Reset progress bar with new duration
+            var dur = opts.duration || 3000;
+            var pb = existing.querySelector('.toast-progress-bar');
+            if (pb) {
+                pb.style.transition = 'none';
+                pb.style.width = '100%';
+                requestAnimationFrame(function () {
+                    pb.style.transition = 'width ' + (dur / 1000) + 's linear';
+                    pb.style.width = '0%';
+                });
+            }
+            // Set auto-dismiss if not persistent
+            if (!isPersistent) {
+                existing._removeTimer = setTimeout(function () {
+                    if (existing.parentElement) {
+                        existing.classList.add('animate-slide-out');
+                        setTimeout(function () { if (existing.parentElement) existing.remove(); }, 300);
+                    }
+                }, dur);
+            }
+            return existing;
         }
     }
 
@@ -105,6 +132,7 @@ function showToast(message, type, opts) {
         });
 
         removeTimer = setTimeout(removeToast, duration);
+        toast._removeTimer = removeTimer;
 
         toast.addEventListener('mouseenter', function () {
             var cw = parseFloat(getComputedStyle(progressBar).width);
@@ -113,6 +141,7 @@ function showToast(message, type, opts) {
             progressBar.style.transition = 'none';
             progressBar.style.width = pct + '%';
             if (removeTimer) clearTimeout(removeTimer);
+            toast._removeTimer = null;
             remainingTime = Math.max(0, duration - (Date.now() - startTime));
         });
 
@@ -120,6 +149,7 @@ function showToast(message, type, opts) {
             startTime = Date.now();
             duration = remainingTime;
             removeTimer = setTimeout(removeToast, remainingTime);
+            toast._removeTimer = removeTimer;
             progressBar.style.transition = 'width ' + (remainingTime / 1000) + 's linear';
             requestAnimationFrame(function () {
                 progressBar.style.width = '0%';
@@ -138,6 +168,7 @@ function showPrompt(title, options, callback) {
     var overlay = document.getElementById('prompt-overlay');
     var titleEl = document.getElementById('prompt-title');
     var input = document.getElementById('prompt-input');
+    var input2 = document.getElementById('prompt-input2');
     var suggestions = document.getElementById('prompt-suggestions');
     var confirmBtn = document.getElementById('prompt-confirm');
     var cancelBtn = document.getElementById('prompt-cancel');
@@ -145,8 +176,22 @@ function showPrompt(title, options, callback) {
     titleEl.textContent = title;
     input.value = options.defaultValue || '';
     input.placeholder = options.placeholder || '';
+    input.type = options.inputType || 'text';
     suggestions.innerHTML = '';
     suggestions.classList.add('hidden');
+
+    // Second field (optional)
+    var hasSecond = !!(options.secondField);
+    if (hasSecond) {
+        input2.classList.remove('hidden');
+        input2.value = options.secondField.defaultValue || '';
+        input2.placeholder = options.secondField.placeholder || '';
+        input2.type = options.secondField.type || 'text';
+    } else {
+        input2.classList.add('hidden');
+        input2.value = '';
+    }
+
     overlay.classList.remove('hidden');
     setTimeout(function () { input.focus(); }, 100);
 
@@ -210,14 +255,22 @@ function showPrompt(title, options, callback) {
     var cleanup = function () {
         overlay.classList.add('hidden');
         input.value = '';
+        input2.value = '';
+        input2.classList.add('hidden');
         suggestions.innerHTML = '';
         suggestions.classList.add('hidden');
     };
 
     var confirm = function () {
-        var val = input.value.trim();
-        cleanup();
-        if (callback) callback(val);
+        if (hasSecond) {
+            var result = { value: input.value.trim(), secondValue: input2.value };
+            cleanup();
+            if (callback) callback(result);
+        } else {
+            var val = input.value.trim();
+            cleanup();
+            if (callback) callback(val);
+        }
     };
 
     confirmBtn.onclick = confirm;
@@ -227,6 +280,11 @@ function showPrompt(title, options, callback) {
     };
 
     input.onkeydown = function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); confirm(); }
+        if (e.key === 'Escape') { e.preventDefault(); cancelBtn.click(); }
+    };
+
+    input2.onkeydown = function (e) {
         if (e.key === 'Enter') { e.preventDefault(); confirm(); }
         if (e.key === 'Escape') { e.preventDefault(); cancelBtn.click(); }
     };
@@ -388,7 +446,7 @@ function submitTag(imageId) {
     }
 
     var evId = 'add-tag-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    showToast('正在添加标签...', 'loading', { id: evId });
+    // showToast('正在添加标签...', 'loading', { id: evId });
     fetch('/add_tag', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -454,7 +512,7 @@ function deleteTag(imageID, tagName) {
     showConfirm("确定要删除标签'" + tagName + "'吗？", function (ok) {
         if (!ok) return;
         var evId = 'del-tag-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        showToast('正在删除标签...', 'loading', { id: evId });
+        // showToast('正在删除标签...', 'loading', { id: evId });
         fetch('/remove_tag', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -519,8 +577,6 @@ function toggleLike(imageID) {
         likeText.textContent = heartIcon.src.includes('heart.svg') ? '喜欢' : '已喜欢';
     }
 
-    var evId = 'like-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    showToast('请稍后...', 'loading', { id: evId });
     fetch('/toggle_like', {
         method: 'POST',
         headers: {
@@ -533,15 +589,9 @@ function toggleLike(imageID) {
         .then(response => response.json())
         .then(data => {
             console.log("Response from server:", data);
-            if (data.success) {
-                showToast('操作成功', 'success', { id: evId, replace: true, duration: 1500 });
-            } else {
-                showToast('操作失败，请稍后再试', 'error', { id: evId, replace: true });
-            }
         })
         .catch(error => {
             console.error('Error toggling like:', error);
-            showToast('发生错误，请稍后再试', 'error', { id: evId, replace: true });
         });
 }
 
@@ -576,7 +626,7 @@ function deleteImage(imageId) {
         var menu = document.getElementById('more-menu-' + imageId);
         if (menu) menu.classList.add('hidden');
         var evId = 'del-img-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        showToast('正在删除图片...', 'loading', { id: evId });
+        // showToast('正在删除图片...', 'loading', { id: evId });
 
         fetch('/delete_image', {
             method: 'POST',
@@ -627,7 +677,7 @@ function renameGallery(oldName) {
     showPrompt('修改相册名称', { defaultValue: oldName, placeholder: '输入新的相册名称' }, function (newName) {
         if (!newName || newName.trim() === '' || newName.trim() === oldName) return;
         var evId = 'rename-gal-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        showToast('正在重命名相册...', 'loading', { id: evId });
+        // showToast('正在重命名相册...', 'loading', { id: evId });
         fetch('/rename_gallery', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -649,7 +699,7 @@ function deleteGallery(galleryName) {
     showConfirm('确定要删除相册 "' + galleryName + '" 吗？图片不会被删除，将移至未归类。', function (ok) {
         if (!ok) return;
         var evId = 'del-gal-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        showToast('正在删除相册...', 'loading', { id: evId });
+        // showToast('正在删除相册...', 'loading', { id: evId });
         fetch('/delete_gallery', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -735,7 +785,7 @@ function removeImageFromGallery(imageId, galleryName) {
         var menu = document.getElementById('more-menu-' + imageId);
         if (menu) menu.classList.add('hidden');
         var evId = 'rm-img-gal-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        showToast('正在移除图片...', 'loading', { id: evId });
+        // showToast('正在移除图片...', 'loading', { id: evId });
         fetch('/remove_image_from_gallery', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -805,7 +855,7 @@ function setGalleryCover(imageId, galleryName) {
     const menu = document.getElementById('more-menu-' + imageId);
     if (menu) menu.classList.add('hidden');
     var evId = 'set-cover-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    showToast('正在设置封面...', 'loading', { id: evId });
+    // showToast('正在设置封面...', 'loading', { id: evId });
     fetch('/set_gallery_cover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -829,7 +879,7 @@ function createGallery() {
     showPrompt('创建新相册', { placeholder: '输入新相册名称' }, function (name) {
         if (!name || name.trim() === '') return;
         var evId = 'create-gal-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-        showToast('正在创建相册...', 'loading', { id: evId });
+        // showToast('正在创建相册...', 'loading', { id: evId });
         fetch('/create_gallery', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -846,3 +896,265 @@ function createGallery() {
             .catch(function (e) { console.error(e); showToast('发生错误', 'error', { id: evId, replace: true }); });
     });
 }
+
+// ── Multi-select state machine ───────────────────────────────────
+var MultiSelect = (function () {
+    var STORAGE_KEY = 'multiselect-ids';
+    var state = { active: false, selected: new Set() };
+    var toolbar = null;
+
+    function saveToStorage() {
+        var ids = Array.from(state.selected);
+        if (ids.length > 0) {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+        } else {
+            sessionStorage.removeItem(STORAGE_KEY);
+        }
+    }
+
+    function loadFromStorage() {
+        try {
+            var raw = sessionStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch (e) { return []; }
+    }
+
+    function getToolbar() {
+        if (toolbar) return toolbar;
+        toolbar = document.getElementById('selection-toolbar');
+        return toolbar;
+    }
+
+    function updateToolbar() {
+        var tb = getToolbar();
+        if (!tb) return;
+        var count = state.selected.size;
+        var imageGrid = document.getElementById('image_grid');
+        var galleryName = imageGrid ? (imageGrid.dataset.galleryName || '') : '';
+        var isInGallery = galleryName !== '' && galleryName !== '所有图片' && galleryName !== '未归类' && galleryName !== '上传图片';
+
+        if (!state.active || count === 0) {
+            tb.classList.remove('selection-toolbar-enter');
+            tb.classList.add('selection-toolbar-exit');
+            clearTimeout(tb._exitTimer);
+            tb._exitTimer = setTimeout(function () { tb.innerHTML = ''; }, 250);
+            return;
+        }
+
+        var html = '';
+        html += '<span class="text-gray-800 dark:text-gray-200 font-semibold text-sm whitespace-nowrap">已选择 <span id="selected-count">' + count + '</span> 张</span>';
+        html += '<button onclick="MultiSelect.batchAddToGallery()" class="flex items-center gap-1 px-3 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 text-xs font-semibold smooth--trans whitespace-nowrap">';
+        html += '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10.5v6m3-3H9m4.06-7.19l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12A2.25 2.25 0 004.5 20.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z"/></svg>';
+        html += '添加到相册</button>';
+        if (isInGallery) {
+            html += '<button onclick="MultiSelect.batchRemoveFromGallery(\'' + galleryName.replace(/'/g, "\\'") + '\')" class="flex items-center gap-1 px-3 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 text-xs font-semibold smooth--trans whitespace-nowrap">';
+            html += '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M22 10.5h-6m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM4 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 0110.374 21c-2.331 0-4.512-.645-6.374-1.766z"/></svg>';
+            html += '从相册移除</button>';
+        }
+        html += '<button onclick="MultiSelect.batchDelete()" class="flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 text-xs font-semibold smooth--trans whitespace-nowrap">';
+        html += '<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>';
+        html += '删除</button>';
+        html += '<button onclick="MultiSelect.exit()" class="ml-1 p-1.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 dark:text-gray-500 smooth--trans">';
+        html += '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
+        html += '</button>';
+
+        clearTimeout(tb._exitTimer);
+        tb.innerHTML = html;
+        tb.classList.remove('selection-toolbar-exit');
+        tb.classList.add('selection-toolbar-enter');
+    }
+
+    function updateCardUI(imageId) {
+        var card = document.getElementById('image-' + imageId);
+        if (!card) return;
+        if (state.selected.has(imageId)) {
+            card.classList.add('image-card-selected');
+        } else {
+            card.classList.remove('image-card-selected');
+        }
+        var cb = document.getElementById('select-' + imageId);
+        if (cb) cb.checked = state.selected.has(imageId);
+    }
+
+    function getSelectedIds() {
+        return Array.from(state.selected);
+    }
+
+    function doBatchFetch(url, body, opts, onSuccess) {
+        var evId = opts.id || ('batch-' + Date.now());
+        // showToast(opts.loadingMsg || '正在处理...', 'loading', { id: evId });
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.success) {
+                    showToast(d.message || '操作成功', 'success', { id: evId, replace: true });
+                    if (onSuccess) onSuccess(d);
+                } else {
+                    showToast(d.message || '操作失败', 'error', { id: evId, replace: true });
+                }
+            })
+            .catch(function () { showToast('发生错误，请稍后再试', 'error', { id: evId, replace: true }); });
+    }
+
+    // Restore selection from sessionStorage for current page's images
+    function restoreSelection() {
+        var saved = loadFromStorage();
+        if (saved.length === 0) return;
+        saved.forEach(function (id) {
+            state.selected.add(id);
+            updateCardUI(id);
+        });
+        if (state.selected.size > 0) {
+            updateToolbar();
+        }
+    }
+
+    return {
+        isActive: function () { return state.active; },
+
+        enter: function () {
+            state.active = true;
+            state.selected.clear();
+            document.body.classList.add('multi-select-active');
+            restoreSelection();
+        },
+
+        exit: function () {
+            sessionStorage.removeItem(STORAGE_KEY);
+            document.querySelectorAll('.multi-select-checkbox input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
+            document.querySelectorAll('.image-card-selected').forEach(function (card) { card.classList.remove('image-card-selected'); });
+            state.active = false;
+            state.selected.clear();
+            document.body.classList.remove('multi-select-active');
+            updateToolbar();
+        },
+
+        toggle: function (imageId) {
+            if (!state.active) return;
+            if (state.selected.has(imageId)) {
+                state.selected.delete(imageId);
+            } else {
+                state.selected.add(imageId);
+            }
+            updateCardUI(imageId);
+            updateToolbar();
+            saveToStorage();
+        },
+
+        getSelectedIds: getSelectedIds,
+
+        batchLike: function () {
+            var ids = getSelectedIds();
+            if (ids.length === 0) { showToast('请先选择图片', 'warning'); return; }
+            doBatchFetch('/batch_toggle_like', { image_ids: ids },
+                { loadingMsg: '正在批量喜欢...' },
+                function () {
+                    sessionStorage.removeItem(STORAGE_KEY);
+                    MultiSelect.exit();
+                    setTimeout(function () { location.reload(); }, 600);
+                });
+        },
+
+        batchAddToGallery: function () {
+            var ids = getSelectedIds();
+            if (ids.length === 0) { showToast('请先选择图片', 'warning'); return; }
+            fetch('/get_galleries')
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    var names = d.galleries || [];
+                    showPrompt('添加到相册', {
+                        placeholder: '输入相册名称',
+                        suggestions: names,
+                        showCreateIfNew: true,
+                        createLabel: '创建并添加所选图片到相册'
+                    }, function (galleryName) {
+                        if (!galleryName || !galleryName.trim()) return;
+                        var name = galleryName.trim();
+                        var bEvId = 'batch-add-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+                        showToast('正在批量添加...', 'loading', { id: bEvId });
+                        doBatchFetch('/batch_add_to_gallery', { image_ids: ids, gallery_name: name },
+                            { id: bEvId, loadingMsg: '正在批量添加...' },
+                            function () { MultiSelect.exit(); });
+                    });
+                });
+        },
+
+        batchRemoveFromGallery: function (galleryName) {
+            var ids = getSelectedIds();
+            if (ids.length === 0) { showToast('请先选择图片', 'warning'); return; }
+            showConfirm('确定要从 "' + galleryName + '" 中移除 ' + ids.length + ' 张图片吗？', function (ok) {
+                if (!ok) return;
+                doBatchFetch('/batch_remove_from_gallery', { image_ids: ids, gallery_name: galleryName },
+                    { loadingMsg: '正在批量移除...' },
+                    function () {
+                        sessionStorage.removeItem(STORAGE_KEY);
+                        MultiSelect.exit();
+                        setTimeout(function () { location.reload(); }, 800);
+                    });
+            });
+        },
+
+        batchDelete: function () {
+            var ids = getSelectedIds();
+            if (ids.length === 0) { showToast('请先选择图片', 'warning'); return; }
+            showConfirm('确定要删除 ' + ids.length + ' 张图片吗？此操作不可撤销。', function (ok) {
+                if (!ok) return;
+                doBatchFetch('/batch_delete_image', { image_ids: ids },
+                    { loadingMsg: '正在批量删除...' },
+                    function () {
+                        sessionStorage.removeItem(STORAGE_KEY);
+                        MultiSelect.exit();
+                        setTimeout(function () { location.reload(); }, 800);
+                    });
+            });
+        }
+    };
+})();
+
+// ── Global multi-select toggle ────────────────────────────────────
+function toggleMultiSelectMode() {
+    if (MultiSelect.isActive()) {
+        MultiSelect.exit();
+    } else {
+        MultiSelect.enter();
+    }
+}
+
+function toggleImageSelection(imageId) {
+    MultiSelect.toggle(imageId);
+}
+
+// ── Delegated click handler for card selection ────────────────────
+document.addEventListener('click', function (e) {
+    if (!MultiSelect.isActive()) return;
+    if (e.target.closest('button') || e.target.closest('input') || e.target.closest('a') ||
+        e.target.closest('.more-menu') || e.target.closest('#prompt-overlay')) return;
+    var el = e.target;
+    while (el) {
+        if (el.id) {
+            var match = el.id.match(/^image-(\d+)$/);
+            if (match) {
+                MultiSelect.toggle(parseInt(match[1], 10));
+                return;
+            }
+        }
+        el = el.parentElement;
+    }
+});
+
+// ── Auto-restore multi-select on page load ────────────────────────
+(function () {
+    try {
+        var raw = sessionStorage.getItem('multiselect-ids');
+        if (raw) {
+            var ids = JSON.parse(raw);
+            if (ids.length > 0) {
+                MultiSelect.enter();
+            }
+        }
+    } catch (e) {}
+})();

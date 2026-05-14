@@ -390,7 +390,8 @@
                         formData.append('images', file);
                     }
 
-                    const loadingToast = showToast('上传中...', 'loading');
+                    var evId = 'upload-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+                    showToast('上传中...', 'loading', { id: evId });
 
                     try {
                         const response = await fetch("{{ url_for('upload_images') }}", {
@@ -401,17 +402,13 @@
                         const result = await response.json();
 
                         if (response.ok) {
-                            loadingToast.remove();
-                            showToast(result.message || '上传成功！', 'success');
+                            showToast(result.message || '上传成功！', 'success', { id: evId, replace: true });
                         } else {
-                            throw new Error(result.message || '上传失败，请查看服务器日志。');
+                            showToast(result.message || '上传失败', 'error', { id: evId, replace: true });
                         }
 
                     } catch (error) {
-                        if (loadingToast.parentElement) {
-                            loadingToast.remove();
-                            showToast(error.message, 'error');
-                        }
+                        showToast(error.message, 'error', { id: evId, replace: true });
                     } finally {
                         // 清空文件输入框的值
                         imageUploader.value = '';

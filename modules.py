@@ -32,6 +32,11 @@ IMAGE_EXTENSIONS = [
     ".WEBP",
     ".BMP",
 ]
+IGNORE_GALLERIES_NAMES = [
+    name.strip()
+    for name in dict(config["IMAGE"]).get("ignored_galleries", "").split(",")
+    if name.strip()
+]
 try:
     conn = mysql.connector.connect(**DB_CONFIG)
     conn.close()
@@ -200,6 +205,12 @@ def del_image_by_id(image_id):
     try:
         conn = mysql.connector.connect(**DB_CONFIG)
         cursor = conn.cursor()
+        img_hash = get_image_hash_by_id(image_id)
+        # del thumb image
+        if img_hash:
+            thumb_path = get_cache_image_path(img_hash)
+            if thumb_path and os.path.exists(thumb_path):
+                os.remove(thumb_path)
 
         cursor.execute("SELECT id FROM image WHERE id = %s", (image_id,))
         if not cursor.fetchone():
@@ -217,6 +228,7 @@ def del_image_by_id(image_id):
     finally:
         cursor.close()
         conn.close()
+
     return flag
 
 
@@ -297,7 +309,12 @@ def get_all_galleries(sort_by="name", order="asc") -> list[dict]:
     cursor.execute(query)
     results = cursor.fetchall()
     conn.close()
-    gals = [{"name": row[0], "image_count": row[1]} for row in results if isGalleyExist(row[0]) and not is_gallery_protected(row[0])]
+    gals = [
+        {"name": row[0], "image_count": row[1]}
+        for row in results
+        if isGalleyExist(row[0]) and not is_gallery_protected(row[0])
+    ]
+    gals = [gal for gal in gals if gal["name"] not in IGNORE_GALLERIES_NAMES]
     print(f"galleries: {gals}")
     return gals
 

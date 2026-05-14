@@ -117,14 +117,25 @@
             <p class="text-5xl font-semibold text-gray-800 dark:text-gray-200 text-center mb-10">欢迎, {{ Username }}!</p>
             {% if images %}
             <div class="flex justify-center items-center top-20">
-                <p
-                    class="text-center cursor-default text-4xl font-light font-sans_light text-blue-300 dark:text-blue-300 hover:text-blue-500 dark:hover:text-gray-200 smooth--trans">
-                    您喜欢的图片</p>
+                <div class="flex flex-col items-center justify-center cursor-default">
+                    <p class="text-center text-4xl font-light font-sans_light text-blue-300 dark:text-blue-300 hover:text-blue-500 dark:hover:text-gray-200 smooth--trans">
+                        您喜欢的图片</p>
+                    <div class="flex items-center gap-4 mt-2">
+                        <button id="multiselect-toggle-btn" onclick="toggleMultiSelectMode()"
+                                class="px-5 py-2 rounded-full bg-white/80 dark:bg-gray-700/80 backdrop-blur-sm border border-gray-300 dark:border-gray-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-gray-700 dark:text-gray-300 font-semibold text-sm smooth--trans flex items-center gap-2">
+                            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            多选
+                        </button>
+                    </div>
+                </div>
             </div>
+            <div id="selection-toolbar" class="flex items-center justify-center gap-2 mt-3 h-10"></div>
             <div class="flex-grow px-5 smooth--trans">
-                <div class="container px-8 py-8 my-28 max-w-none">
+                <div class="container px-8 py-8 mb-10 max-w-none">
                     {% if images %}
-                    <div
+                    <div id="image_grid"
                         class="grid xs:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 place-items-center">
                         {% for image in images %}
                         <!-- reuse the template -->
@@ -177,22 +188,10 @@
                             {% endfor %}
                             <!--添加用户逻辑-->
                             <li class='flex items-center justify-center'>
-                                <button id="addUserBtn"
+                                <button id="addUserBtn" onclick="addUser()"
                                     class="px-4 py-2 w-20 h-full text-2xl bg-blue-500 text-white rounded-full hover:bg-blue-600 smooth--trans">
                                     +
                                 </button>
-                                <div id="addUserForm" class="hidden mt-4">
-                                    <form id="registerForm" class="flex flex-col space-y-4">
-                                        <input type="text" name="username" placeholder="用户名" required
-                                            class="px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                        <input type="password" name="password" placeholder="密码" required
-                                            class="px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                                        <button type="submit"
-                                            class=" text-white px-4 py-2  bg-blue-500  rounded-full hover:bg-blue-600 smooth--trans focus:outline-none">
-                                            添加用户
-                                        </button>
-                                    </form>
-                                </div>
                             </li>
                         </ul>
                     </div>
@@ -209,119 +208,66 @@
     <script src="../static/js/global.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            const addUserBtn = document.getElementById('addUserBtn');
-            const addUserForm = document.getElementById('addUserForm');
-            const registerForm = document.getElementById('registerForm');
-            const messageDiv = document.getElementById('message');
             const userList = document.getElementById('userList');
 
-            // 显示表单并隐藏按钮
-            addUserBtn.addEventListener('click', function (event) {
-                event.stopPropagation(); // 防止事件冒泡
-                addUserBtn.classList.add('hidden');
-                addUserForm.classList.remove('hidden');
-                // 聚焦到用户名输入框
-                registerForm.username.focus();
-            });
-
-            // 点击表单内部时阻止事件冒泡
-            addUserForm.addEventListener('click', function (event) {
-                event.stopPropagation();
-            });
-
-            // 点击文档其他地方时隐藏表单并显示按钮
-            document.addEventListener('click', function () {
-                if (!addUserForm.classList.contains('hidden')) {
-                    addUserForm.classList.add('hidden');
-                    addUserBtn.classList.remove('hidden');
-                    registerForm.reset();
-                }
-            });
-
-            // 可选：按下 Esc 键时隐藏表单并显示按钮
-            document.addEventListener('keydown', function (event) {
-                if (event.key === 'Escape' && !addUserForm.classList.contains('hidden')) {
-                    addUserForm.classList.add('hidden');
-                    addUserBtn.classList.remove('hidden');
-                    registerForm.reset();
-                }
-            });
-
-            // 处理表单提交
-            registerForm.addEventListener('submit', function (event) {
-                event.preventDefault(); // 防止默认表单提交
-
-                const formData = new FormData(registerForm);
-                const data = {
-                    username: formData.get('username'),
-                    password: formData.get('password')
-                };
-
-                var evId = 'add-user-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
-                showToast('正在添加用户...', 'loading', { id: evId });
-                fetch('/register', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    body: JSON.stringify({
-                        username: data.username,
-                        password: data.password
+            // 添加用户（双输入框弹窗）
+            window.addUser = function () {
+                showPrompt('添加用户', {
+                    placeholder: '输入用户名',
+                    secondField: {
+                        placeholder: '输入密码',
+                        type: 'password'
+                    }
+                }, function (result) {
+                    if (!result) return;
+                    var username = result.value.trim();
+                    var password = result.secondValue;
+                    if (!username || !password) return;
+                    var evId = 'add-user-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+                    // showToast('正在添加用户...', 'loading', { id: evId });
+                    fetch('/register', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            username: username,
+                            password: password
+                        })
                     })
-                })
-                    .then(response => response.json())
-                    .then(result => {
-                        if (result.success) {
-                            showToast('用户已添加', 'success', { id: evId, replace: true });
-                            addUserForm.classList.add('hidden');
-                            addUserBtn.classList.remove('hidden');
-                            registerForm.reset();
-                            addUserToList(result.user);
-                        } else {
-                            showToast(result.message, 'error', { id: evId, replace: true });
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        showToast('添加用户到列表发生错误，请稍后再试。', 'error', { id: evId, replace: true });
-                    });
-            });
-
-            // 显示消息
-            function showMessage(message, type) {
-                // 清除现有消息
-                messageDiv.innerHTML = '';
-                // 创建消息元素
-                const msg = document.createElement('div');
-                msg.className = `p-4 mb-4 text-sm text-${type === 'success' ? 'green' : 'red'}-700 bg-${type === 'success' ? 'green' : 'red'}-100 rounded-lg`;
-                msg.textContent = message;
-                messageDiv.appendChild(msg);
-                // 自动隐藏消息
-                setTimeout(() => {
-                    msg.remove();
-                }, 5000);
-            }
+                        .then(function (r) { return r.json(); })
+                        .then(function (result) {
+                            if (result.success) {
+                                showToast('用户已添加', 'success', { id: evId, replace: true });
+                                addUserToList(result.user);
+                            } else {
+                                showToast(result.message, 'error', { id: evId, replace: true });
+                            }
+                        })
+                        .catch(function () {
+                            showToast('添加用户发生错误，请稍后再试。', 'error', { id: evId, replace: true });
+                        });
+                });
+            };
 
             // 动态添加用户到用户列表
             function addUserToList(user) {
                 const li = document.createElement('li');
                 li.className = "flex p-3 rounded-lg items-center justify-between bg-white dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 smooth--trans";
-                li.innerHTML = `
-                    <span class="text-gray-800 dark:text-gray-200 text-xl cursor-default">${user.username}</span>
-                    <div class="space-x-2">
-                        <button onclick="deleteUser('${user.id}')"
-                            class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg">删除用户</button>
-                    </div>
-                `;
-                userList.insertBefore(li, userList.lastElementChild); // 插入到添加用户按钮前
+                li.innerHTML = '<span class="text-gray-800 dark:text-gray-200 text-xl cursor-default">' + user.username + '</span>' +
+                    '<div class="space-x-2">' +
+                        '<button onclick="deleteUser(\'' + user.id + '\')" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg">删除用户</button>' +
+                    '</div>';
+                userList.insertBefore(li, userList.lastElementChild);
             }
 
             // 处理删除用户
             window.deleteUser = function (userId) {
-                if (confirm('确定要删除该用户吗？')) {
+                showConfirm('确定要删除该用户吗？', function (ok) {
+                    if (!ok) return;
                     var evId = 'del-user-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
-                    showToast('正在删除用户...', 'loading', { id: evId });
+                    // showToast('正在删除用户...', 'loading', { id: evId });
                     fetch('/delete_user', {
                         method: 'POST',
                         headers: {
@@ -330,11 +276,11 @@
                         },
                         body: JSON.stringify({ user_id: userId })
                     })
-                        .then(response => response.json())
-                        .then(result => {
+                        .then(function (r) { return r.json(); })
+                        .then(function (result) {
                             if (result.success) {
                                 showToast('用户已删除', 'success', { id: evId, replace: true });
-                                const userItem = document.querySelector(`button[onclick="deleteUser('${userId}')"]`).closest('li');
+                                var userItem = document.querySelector('button[onclick="deleteUser(\'' + userId + '\')"]').closest('li');
                                 if (userItem) {
                                     userList.removeChild(userItem);
                                 }
@@ -342,18 +288,18 @@
                                 showToast(result.message, 'error', { id: evId, replace: true });
                             }
                         })
-                        .catch(error => {
-                            console.error('Error:', error);
+                        .catch(function () {
                             showToast('删除用户发生错误，请稍后再试。', 'error', { id: evId, replace: true });
                         });
-                }
-            }
+                });
+            };
         });
         let scale = 1; // 初始化缩放比例
         const modalImage = document.getElementById("modalImage");
 
         // 打开模态框，加载原图
         function openModal(imageSrc, imageHash) {
+            if (typeof MultiSelect !== 'undefined' && MultiSelect.isActive()) return;
             var modal = document.getElementById("myModal");
             modal.style.display = "block";
             modalImage.src = imageSrc;

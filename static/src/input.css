@@ -174,3 +174,54 @@
                toast-glow 1s ease-out 0.3s forwards;
     transition: box-shadow 0.8s ease-out;
 }
+
+/* ── Multi-select mode ── */
+.multi-select-checkbox {
+    display: none;
+}
+
+body.multi-select-active .multi-select-checkbox {
+    display: block;
+}
+
+.multi-select-active .image-card-selected {
+    @apply ring-2 ring-blue-400 dark:ring-blue-500;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+}
+
+.dark .multi-select-active .image-card-selected {
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.7);
+}
+
+/* Selection toolbar animations */
+@keyframes toolbar-slide-up {
+    from {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+@keyframes toolbar-slide-down {
+    from {
+        transform: translateY(0);
+        opacity: 1;
+    }
+    to {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+}
+
+.selection-toolbar-enter {
+    animation: toolbar-slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.selection-toolbar-exit {
+    animation: toolbar-slide-down 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Toolbar positioned via Tailwind (fixed top-[5.5rem] ...) */

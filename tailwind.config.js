@@ -2,7 +2,7 @@
 module.exports = {
   mode: "jit",
   darkMode: 'class',
-  content: ["./templates/**/*.{html,htm}"],
+  content: ["./templates/**/*.{html,htm}", "./static/js/**/*.js"],
   theme: {
     screens: {
       'xs': '375px',

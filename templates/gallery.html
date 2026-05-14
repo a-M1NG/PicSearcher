@@ -115,7 +115,7 @@
         }
         </style>
     </head>
-    <body class="bg-blue-500   dark:bg-indigo-800 font-sans_light dark:font-sans_light smooth--trans flex flex-col">
+    <body class="bg-blue-500 dark:bg-indigo-800 font-sans_light dark:font-sans_light smooth--trans flex flex-col min-h-screen">
         <script>
         function toggleDarkMode() {
             document.documentElement.classList.toggle('dark');
@@ -163,11 +163,11 @@
                     </div>
                     <!-- 排序切换 -->
                     <div class="flex justify-center gap-3 mb-8">
-                        <a href="{{ url_for('gallery', page=1, sort='name', order=order) }}"
+                        <a href="{{ url_for('gallery', page=1, sort='name') }}"
                            class="px-5 py-2 rounded-full text-sm font-semibold smooth--trans {% if sort_by == 'name' %}bg-blue-500 text-white shadow-md{% else %}bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600{% endif %}">
                             按名称
                         </a>
-                        <a href="{{ url_for('gallery', page=1, sort='created', order=order) }}"
+                        <a href="{{ url_for('gallery', page=1, sort='created') }}"
                            class="px-5 py-2 rounded-full text-sm font-semibold smooth--trans {% if sort_by == 'created' %}bg-blue-500 text-white shadow-md{% else %}bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600{% endif %}">
                             按创建时间
                         </a>
@@ -228,19 +228,32 @@
             <!--show images in gallery-->
             <div class="relative items-center top-20">
                 <div class="flex flex-col items-center justify-center cursor-default">
-                    <p class="text-4xl font-light font-sans_light text-blue-300 dark:text-blue-300 hover:text-blue-500 dark:hover:text-gray-200 smooth--trans">
+                    <p class="text-4xl font-light font-sans_light text-white/80 dark:text-blue-300 hover:text-white dark:hover:text-gray-200 smooth--trans">
                         {{ gallery_name }}
                     </p>
-                    <p class="text-4xl font-bold text-gray-800 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200 smooth--trans">
-                        共<span id="total-count">{{ total_count }}</span>张
-                    </p>
-                </div>
+                    <div class="flex items-center gap-4">
+                        <p class="text-4xl font-bold text-gray-800 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-200 smooth--trans">
+                            共<span id="total-count">{{ total_count }}</span>张
+                        </p>
+                        {% if images %}
+                        <button id="multiselect-toggle-btn" onclick="toggleMultiSelectMode()"
+                                class="px-5 py-2 rounded-full bg-white/80 dark:bg-gray-700/80 backdrop-blur-sm border border-gray-300 dark:border-gray-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-gray-700 dark:text-gray-300 font-semibold text-sm smooth--trans flex items-center gap-2">
+                            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            多选
+                        </button>
+                        {% endif %}
+                    </div>
+                <div id="selection-toolbar" class="sticky top-[4.5rem] z-20 flex items-center justify-center gap-2 mt-3 h-10"></div>
             </div>
-            {% if not phoneua %}
+        </div>
+        {% if not phoneua %}
                 <div class="flex-grow px-5 smooth--trans">
-                    <div class="container px-8 py-8 my-28 max-w-none">
+                    <div class="container px-8 py-8 mb-10 mt-16 max-w-none">
                         {% if images %}
                             <div id="image_grid"
+                                 data-gallery-name="{{ gallery_name }}"
                                  class="grid xs:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 place-items-center">
                                 {% for image in images %}
                                     <!-- reuse the template -->
@@ -252,7 +265,7 @@
                             <div class="flex flex-col items-center justify-center text-center">
                                 <p class="text-2xl font-semibold text-gray-600 dark:text-gray-300">这个相册里没有图片</p>
                                 <a href="{{ url_for("gallery") }}"
-                                   class="mt-4 px-6 py-2 text-white bg-blue-500 hover:bg-blue-600 rounded-full smooth--trans">
+                                   class="mt-4 px-6 py-2 text-blue-600 bg-white hover:bg-gray-100 dark:bg-blue-500 dark:hover:bg-blue-600 dark:text-white rounded-full smooth--trans">
                                     去添加一些吧
                                 </a>
                             </div>
@@ -435,6 +448,7 @@
 
         // 打开模态框，加载原图
         function openModal(imageSrc, imageHash) {
+            if (typeof MultiSelect !== 'undefined' && MultiSelect.isActive()) return;
             var modal = document.getElementById("myModal");
             modal.style.display = "block";
             modalImage.src = imageSrc;
