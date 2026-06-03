@@ -305,7 +305,7 @@ def get_all_galleries(sort_by="name", order="asc") -> list[dict]:
         query = f"SELECT g.name, COUNT(gi.image_id) FROM gallery g LEFT JOIN gallery_image gi ON g.id = gi.gallery_id GROUP BY g.id, g.name ORDER BY g.id {direction}"
     else:
         direction = "DESC" if order == "desc" else "ASC"
-        query = f"SELECT g.name, COUNT(gi.image_id) FROM gallery g LEFT JOIN gallery_image gi ON g.id = gi.gallery_id GROUP BY g.id, g.name ORDER BY g.name {direction}"
+        query = f"SELECT g.name, COUNT(gi.image_id) FROM gallery g LEFT JOIN gallery_image gi ON g.id = gi.gallery_id GROUP BY g.id, g.name ORDER BY CONVERT(g.name USING gbk) {direction} "
     cursor.execute(query)
     results = cursor.fetchall()
     conn.close()
