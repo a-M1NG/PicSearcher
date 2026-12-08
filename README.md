@@ -62,7 +62,6 @@ Card hovering:
     ```
     To also generate CLIP embeddings for semantic search:
     ```bash
-    export OPENCLIP_PRETRAINED=/path/to/vit_b_16_plus_240-laion400m_e32-699c4b84.pt
     python tools/img_setter/picture_tags_setter.py datas/pixabay_images --with-embeddings
     ```
 

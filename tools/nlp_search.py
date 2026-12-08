@@ -10,11 +10,10 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from modules import get_image_path_by_id, search_similar_images
+from modules import OPENCLIP_WEIGHTS, get_image_path_by_id, search_similar_images
 
 os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 TEXT_MODEL_NAME = "M-CLIP/XLM-Roberta-Large-Vit-B-16Plus"
-OPENCLIP_PRETRAINED = os.environ.get("OPENCLIP_PRETRAINED", "laion400m_e32")
 
 
 def get_device():
@@ -32,8 +31,10 @@ def load_text_model():
 
 
 def load_image_model(device):
+    if not os.path.exists(OPENCLIP_WEIGHTS):
+        raise FileNotFoundError(f"缺少 OpenCLIP 权重文件: {OPENCLIP_WEIGHTS}")
     model, _, preprocess = open_clip.create_model_and_transforms(
-        "ViT-B-16-plus-240", pretrained=OPENCLIP_PRETRAINED
+        "ViT-B-16-plus-240", pretrained=OPENCLIP_WEIGHTS
     )
     model.to(device)
     model.eval()

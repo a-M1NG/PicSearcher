@@ -43,9 +43,10 @@ text_model = pt_multilingual_clip.MultilingualCLIP.from_pretrained(
 tokenizer = transformers.AutoTokenizer.from_pretrained(
     "M-CLIP/XLM-Roberta-Large-Vit-B-16Plus", local_files_only=True
 )
-openclip_pretrained = os.environ.get("OPENCLIP_PRETRAINED", "laion400m_e32")
+if not os.path.exists(OPENCLIP_WEIGHTS):
+    raise FileNotFoundError(f"缺少 OpenCLIP 权重文件: {OPENCLIP_WEIGHTS}")
 image_model, _, preprocess = open_clip.create_model_and_transforms(
-    "ViT-B-16-plus-240", pretrained=openclip_pretrained
+    "ViT-B-16-plus-240", pretrained=OPENCLIP_WEIGHTS
 )
 print(text_model is None)
 print("PostgreSQL 向量检索已就绪")

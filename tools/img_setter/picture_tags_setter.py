@@ -19,7 +19,10 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULT_PATHS = os.environ.get(
     "DB_IMPORT_PATHS", os.path.join(PROJECT_ROOT, "datas", "pixabay_images")
 ).split(":")
-OPENCLIP_PRETRAINED = os.environ.get("OPENCLIP_PRETRAINED", "laion400m_e32")
+OPENCLIP_WEIGHTS = os.path.join(
+    os.path.expanduser("~/.cache/huggingface/hub"),
+    "vit_b_16_plus_240-laion400m_e32-699c4b84.pt",
+)
 
 
 def load_db_config(config_path):
@@ -159,8 +162,10 @@ def deal_transparent(image):
 
 
 def load_image_model(device):
+    if not os.path.exists(OPENCLIP_WEIGHTS):
+        raise FileNotFoundError(f"缺少 OpenCLIP 权重文件: {OPENCLIP_WEIGHTS}")
     model, _, preprocess = open_clip.create_model_and_transforms(
-        "ViT-B-16-plus-240", pretrained=OPENCLIP_PRETRAINED
+        "ViT-B-16-plus-240", pretrained=OPENCLIP_WEIGHTS
     )
     model.to(device)
     model.eval()

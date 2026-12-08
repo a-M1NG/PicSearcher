@@ -61,7 +61,7 @@ PicSearcher/
 - **Protected galleries** ("所有图片", "未归类", "上传图片") enforced in `modules.py`
 - **单表向量存储**: `image.embedding vector(640)`，由 pgvector 的 HNSW 索引（`vector_cosine_ops`）检索，不再维护独立索引文件
 - **Config**: single `config.ini` read at module load; `DB_CONFIG` 是 psycopg 连接参数字典
-- **Models**: M-CLIP 从本地 Hugging Face 缓存加载；OpenCLIP 权重路径通过 `OPENCLIP_PRETRAINED` 环境变量指定
+- **Models**: M-CLIP 从本地 Hugging Face 缓存加载；OpenCLIP 直接使用 `~/.cache/huggingface/hub/vit_b_16_plus_240-laion400m_e32-699c4b84.pt`
 
 ## ANTI-PATTERNS
 
@@ -94,7 +94,6 @@ psql -U picsearcher -d picsearcher -f images.sql
 python tools/img_setter/picture_tags_setter.py datas/pixabay_images
 
 # 生成 CLIP 向量写入 image.embedding
-export OPENCLIP_PRETRAINED=/path/to/vit_b_16_plus_240-laion400m_e32-699c4b84.pt
 python tools/img_setter/picture_tags_setter.py datas/pixabay_images --with-embeddings
 
 # 创建登录用户

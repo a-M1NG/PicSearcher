@@ -24,6 +24,10 @@ IMG_PER_PG = int(dict(config["IMAGE"])["per_page"])
 TOP_K = int(dict(config["IMAGE"])["top_k"])
 TOP_P = float(dict(config["IMAGE"])["top_p"])
 EMBEDDING_DIM = 640
+HF_CACHE_DIR = os.path.expanduser("~/.cache/huggingface/hub")
+OPENCLIP_WEIGHTS = os.path.join(
+    HF_CACHE_DIR, "vit_b_16_plus_240-laion400m_e32-699c4b84.pt"
+)
 IMAGE_EXTENSIONS = [
     ".png",
     ".jpg",
