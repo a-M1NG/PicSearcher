@@ -30,7 +30,7 @@ Card hovering:
 
 - Flask: A lightweight WSGI web application framework in Python
 - TailwindCSS: A utility-first CSS framework for rapid UI development
-- MySQL: An open-source relational database management system
+- PostgreSQL 18: Relational database with the pgvector extension for embeddings
 
 ## Installation
 
@@ -39,7 +39,7 @@ Card hovering:
     git clone https://github.com/yourusername/PicSearcher.git
     cd PicSearcher
     ```
-    Also require local mysql server.
+    Also require a local PostgreSQL server with pgvector installed.
 
 2. Configure TailwindCSS, following the instructions in the [TailwindCSS documentation](https://tailwindcss.com/docs/installation)
     ```bash
@@ -50,17 +50,33 @@ Card hovering:
 3. Install the required packages and configure database:
     ```bash
     pip install -r requirements.txt
-    mysql -u [username] -p -e "CREATE DATABASE images;"
-    mysql -u [username] -p images < images.sql
+    psql -d postgres -c "CREATE ROLE picsearcher LOGIN PASSWORD 'password';"
+    psql -d postgres -c "CREATE DATABASE picsearcher OWNER picsearcher;"
+    psql -d picsearcher -c "CREATE EXTENSION vector;"
+    psql -U picsearcher -d picsearcher -f images.sql
     ```
 
-
-4. Run the Flask application:
+4. Import images, tags and galleries:
     ```bash
-    flask run
+    python tools/img_setter/picture_tags_setter.py datas/pixabay_images
+    ```
+    To also generate CLIP embeddings for semantic search:
+    ```bash
+    export OPENCLIP_PRETRAINED=/path/to/vit_b_16_plus_240-laion400m_e32-699c4b84.pt
+    python tools/img_setter/picture_tags_setter.py datas/pixabay_images --with-embeddings
     ```
 
-5. Open your browser and navigate to `http://127.0.0.1:5000`
+5. Create a login user:
+    ```bash
+    python tools/create_user.py --username admin
+    ```
+
+6. Run the Flask application:
+    ```bash
+    python app.py
+    ```
+
+7. Open your browser and navigate to `http://127.0.0.1:12000`
 
 ## Usage
 
