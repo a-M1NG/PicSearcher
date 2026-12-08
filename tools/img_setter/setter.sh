@@ -14,6 +14,6 @@ find "$WORK_ROOT" -type f -name "*.txt" -exec bash -c '
 ' \;
 
 echo "=== 导入数据库 ==="
-/home/ming/miniconda3/envs/webdev/bin/python tools/img_setter/picture_tags_setter.py
+python tools/img_setter/picture_tags_setter.py
 
 echo "=== 工作流完成 ==="
