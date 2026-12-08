@@ -26,7 +26,6 @@ from tqdm import trange
 from modules import *
 from werkzeug.serving import WSGIRequestHandler
 from werkzeug.utils import secure_filename
-import faiss
 import torch
 import open_clip
 import numpy as np
@@ -34,7 +33,6 @@ from PIL import Image
 
 os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 app = Flask(__name__)
-vector_index = faiss.read_index("image_vector_db.index")
 from multilingual_clip import pt_multilingual_clip
 import transformers
 import traceback
@@ -45,11 +43,12 @@ text_model = pt_multilingual_clip.MultilingualCLIP.from_pretrained(
 tokenizer = transformers.AutoTokenizer.from_pretrained(
     "M-CLIP/XLM-Roberta-Large-Vit-B-16Plus", local_files_only=True
 )
+openclip_pretrained = os.environ.get("OPENCLIP_PRETRAINED", "laion400m_e32")
 image_model, _, preprocess = open_clip.create_model_and_transforms(
-    "ViT-B-16-plus-240", pretrained="laion400m_e32"
+    "ViT-B-16-plus-240", pretrained=openclip_pretrained
 )
 print(text_model is None)
-print("faiss index loaded")
+print("PostgreSQL 向量检索已就绪")
 print("ready to perform nlp search")
 
 
@@ -62,7 +61,7 @@ HOSTS = ["192.168.137.1", "127.0.0.1", "118.202.40.143"]
 ALL_GALLERIES = get_all_galleries()
 
 
-def search_by_text(text, index, top_k=20, top_p=0.18):
+def search_by_text(text, top_k=20, top_p=0.18):
     # 使用 tokenizer 生成 tokenized 输入，并转移到相同的设备
     global text_model, tokenizer
     if text_model is None or tokenizer is None:
@@ -77,54 +76,14 @@ def search_by_text(text, index, top_k=20, top_p=0.18):
         res = text_model.forward(text, tokenizer)
     # 将向量转换为 numpy 数组，并提取第一维的向量
     vector = res.cpu().numpy()[0]
-    # 对向量进行 L2 归一化（归一化后的向量使用内积可以模拟余弦相似度）
-    faiss.normalize_L2(vector.reshape(1, -1))
 
-    # 在 FAISS 索引中搜索最相似的图片
-    D, I = index.search(vector.reshape(1, -1), top_k)
-    mask = D[0] >= top_p
-    filtered_I = I[0][mask]
-    filtered_D = D[0][mask]
+    # 在 pgvector 中按余弦相似度搜索最相似的图片
+    ids, scores = search_similar_images(vector, top_k)
+    filtered = [(image_id, score) for image_id, score in zip(ids, scores) if score >= top_p]
+    filtered_I = [image_id for image_id, _ in filtered]
+    filtered_D = [score for _, score in filtered]
 
     return filtered_I, filtered_D
-    # return I[0], D[0]
-
-
-def search_image_by_image(img: Image):
-    """
-    根据输入的图片，使用 OpenCLIP 模型提取嵌入，并在 FAISS 索引中搜索最相似的图片。
-    :param img: 输入的 PIL Image 对象
-    :return: 返回最相似图片的索引和分数
-    """
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    image_model, _, preprocess = open_clip.create_model_and_transforms(
-        "ViT-B-16-plus-240", pretrained="laion400m_e32"
-    )
-    image_model.to(device)
-
-    # 处理调色板图片的透明度
-    if img.mode == "P" and "transparency" in img.info:
-        # 转换为RGBA并创建白色背景
-        img = img.convert("RGBA")
-        background = Image.new("RGBA", img.size, (255, 255, 255))
-        img = Image.alpha_composite(background, img).convert("RGB")
-    else:
-        # 否则直接转换为RGB
-        img = img.convert("RGB")
-
-    # 预处理图片并提取嵌入
-    inputs = preprocess(img).unsqueeze(0).to(device)
-    with torch.no_grad():
-        image_features = image_model.encode_image(inputs)
-    vector = image_features.cpu().numpy()[0]
-    faiss.normalize_L2(vector.reshape(1, -1))
-
-    # 在 FAISS 索引中搜索最相似的图片
-    index = faiss.read_index("image_vector_db.index")
-    D, I = index.search(vector.reshape(1, -1), 20)
-
-    return I[0], D[0]
 
 
 def deal_transparent(image):
@@ -136,15 +95,12 @@ def deal_transparent(image):
     return image
 
 
-def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexIDMap):
+def insert_imgs(imgs: list, pic_names: list):
     """
-    Inserts a batch of images into the FAISS index AND the MySQL DB atomically.
-    如果任一步出错，数据库回滚，FAISS 索引恢复到调用前状态。
+    插入图片到 PostgreSQL，图片文件保存到 upload 目录，嵌入写入 image.embedding。
 
-    插入图片到 FAISS 索引和 MySQL 数据库，
     1.imgs 是 PIL Image 对象列表，
     2.pic_names 是图片名称列表。
-    3.index 是 向量数据库对象
     """
     # 1. 准备 CLIP 模型和预处理
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -158,91 +114,69 @@ def insert_imgs(imgs: list, pic_names: list, index: faiss.IndexIDMap):
         print("No images to insert.")
         return
 
-    global vector_index
+    # 2. 保存文件并跳过数据库中已存在的路径
+    img_waiting = []
+    with get_db_connection() as conn:
+        with conn.cursor() as cursor:
+            for img, name in zip(imgs, pic_names):
+                pic = name.strip()
+                path = os.path.join("./upload", f"{pic}.jpg")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                img.save(path, format="JPEG")
 
-    # 3. 先把所有图片持久化 & DB 条目插入到事务中
-    conn = mysql.connector.connect(**DB_CONFIG)
-    conn.autocommit = False
-    cursor = conn.cursor()
-    try:
-        # 确保 upload 相册存在
-        # 确保"上传图片"相册存在（兼容旧名称"upload"）
-        cursor.execute("SELECT id FROM gallery WHERE name=%s", ("上传图片",))
-        row = cursor.fetchone()
-        if not row:
-            cursor.execute("SELECT id FROM gallery WHERE name=%s", ("upload",))
+                cursor.execute("SELECT 1 FROM image WHERE filepath=%s", (path,))
+                if cursor.fetchone():
+                    continue
+                img_waiting.append((path, calculate_image_hash(path), deal_transparent(img)))
+
+    if not img_waiting:
+        print("No new images to insert.")
+        return
+
+    # 3. 批量提取图片嵌入并归一化
+    tensors = [preprocess(im).unsqueeze(0).to(device) for _, _, im in img_waiting]
+    with torch.no_grad():
+        embs = [image_model.encode_image(t).cpu().numpy()[0] for t in tensors]
+    embs = normalize_embeddings(np.stack(embs))
+
+    # 4. 图片记录、相册关系和嵌入在同一个事务中写入
+    with get_db_connection() as conn:
+        with conn.cursor() as cursor:
+            # 确保"上传图片"相册存在（兼容旧名称"upload"）
+            cursor.execute("SELECT id FROM gallery WHERE name=%s", ("上传图片",))
             row = cursor.fetchone()
-            if row:
+            if row is None:
+                cursor.execute("SELECT id FROM gallery WHERE name=%s", ("upload",))
+                row = cursor.fetchone()
+                if row:
+                    cursor.execute(
+                        "UPDATE gallery SET name=%s WHERE id=%s",
+                        ("上传图片", row[0]),
+                    )
+            if row is None:
                 cursor.execute(
-                    "UPDATE gallery SET name=%s WHERE id=%s", ("上传图片", row[0])
+                    "INSERT INTO gallery(name) VALUES(%s) RETURNING id",
+                    ("上传图片",),
                 )
+                gallery_id = cursor.fetchone()[0]
+            else:
                 gallery_id = row[0]
-        if row:
-            gallery_id = row[0]
-        else:
-            cursor.execute("INSERT INTO gallery(name) VALUES(%s)", ("上传图片",))
-            gallery_id = cursor.lastrowid
 
-        img_waiting = []
-        image_ids = []
-        for img, name in zip(imgs, pic_names):
-            pic = name.strip()
-            base = dict(config["IMAGE"])["pixabay_images_path"]
-            path = os.path.join("./upload", f"{pic}.jpg")
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            img.save(path, format="JPEG")
+            for (path, filehash, _), emb in zip(img_waiting, embs):
+                cursor.execute(
+                    "INSERT INTO image(filepath, hash, embedding) "
+                    "VALUES(%s,%s,%s) RETURNING id",
+                    (path, filehash, emb),
+                )
+                image_id = cursor.fetchone()[0]
+                cursor.execute(
+                    "INSERT INTO gallery_image(image_id,gallery_id) VALUES(%s,%s)",
+                    (image_id, gallery_id),
+                )
 
-            cursor.execute("SELECT id FROM image WHERE filepath=%s", (path,))
-            # 如果图片已存在，则跳过
-            if cursor.fetchone():
-                continue
-
-            cursor.execute(
-                "INSERT INTO image(filepath, hash) VALUES(%s,%s)",
-                (path, calculate_image_hash(path)),
-            )
-            img_id = cursor.lastrowid
-            image_ids.append(img_id)
-            cursor.execute(
-                "INSERT INTO gallery_image(image_id,gallery_id) VALUES(%s,%s)",
-                (img_id, gallery_id),
-            )
-
-            # 假设 tag 暂不改动
-            img_waiting.append(deal_transparent(img))
-
-        if not img_waiting:
-            conn.rollback()
-            print("No new images to insert.")
-            return
-
-        # 4. 事务先不提交，等待 FAISS 部分也成功
-        # -------------- FAISS 部分 ------------------
-        # 批量预处理 & 编码
-        tensors = [preprocess(im).unsqueeze(0).to(device) for im in img_waiting]
-        with torch.no_grad():
-            embs = [image_model.encode_image(t).cpu().numpy()[0] for t in tensors]
-        embs = np.stack(embs).astype("float32")
-        faiss.normalize_L2(embs)
-
-        # 插入到索引（带 MySQL ID）
-        index.add_with_ids(embs, np.array(image_ids, dtype=np.int64))
-        # -------------------------------------------
-
-        # 5. 全部都成功：提交事务，保存索引
-        conn.commit()
-        faiss.write_index(index, "image_vector_db.index")
-        print(f"Inserted {len(img_waiting)} images into DB and FAISS.")
-        global ALL_GALLERIES
-        ALL_GALLERIES = get_all_galleries()
-    except Exception as e:
-        # 任意一步出错，都回滚 DB，并从磁盘重新加载索引以撤销内存中的修改
-        conn.rollback()
-        vector_index = faiss.read_index("image_vector_db.index")
-        print("Error, rolled back DB and FAISS:", e)
-    finally:
-        cursor.close()
-        conn.close()
+    print(f"Inserted {len(img_waiting)} images into PostgreSQL.")
+    global ALL_GALLERIES
+    ALL_GALLERIES = get_all_galleries()
 
 
 @app.route("/upload_images", methods=["POST"])
@@ -284,8 +218,7 @@ def upload_images():
 
     try:
         # 3. 调用您提供的核心函数
-        # 注意：您需要确保 faiss 索引对象 `vector_index` 在这里是可访问的
-        insert_imgs(imgs=pil_images, pic_names=pic_names, index=vector_index)
+        insert_imgs(imgs=pil_images, pic_names=pic_names)
 
         message = f"成功处理并上传了 {len(pil_images)} 张图片。"
         print(
@@ -301,7 +234,7 @@ def upload_images():
 
 def search_image_by_image(img: Image):
     """
-    根据输入的图片，使用 OpenCLIP 模型提取嵌入，并在 FAISS 索引中搜索最相似的图片。
+    根据输入的图片，使用 OpenCLIP 模型提取嵌入，并在 pgvector 中搜索最相似的图片。
     :param img: 输入的 PIL Image 对象
     :return: 返回最相似图片的索引和分数
     """
@@ -324,13 +257,11 @@ def search_image_by_image(img: Image):
     with torch.no_grad():
         image_features = image_model.encode_image(inputs)
     vector = image_features.cpu().numpy()[0]
-    faiss.normalize_L2(vector.reshape(1, -1))
 
-    # 在 FAISS 索引中搜索最相似的图片
-    index = faiss.read_index("image_vector_db.index")
-    D, I = index.search(vector.reshape(1, -1), 20)
+    # 在 pgvector 中搜索最相似的图片
+    ids, scores = search_similar_images(vector, 20)
 
-    return I[0], D[0]
+    return ids, scores
 
 
 # 将原来的 /search_img 路由替换为以下版本
@@ -420,16 +351,15 @@ def add_cache_headers(response):
 
 @login_manager.user_loader
 def load_user(user_id):
-    conn = mysql.connector.connect(**DB_CONFIG)
-    # session.permanent = True
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT uid, username, password_hash FROM user WHERE uid = %s", (user_id,)
-    )
-    user = cursor.fetchone()
+    with get_db_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT uid, username, password_hash FROM users WHERE uid = %s",
+                (user_id,),
+            )
+            user = cursor.fetchone()
     if user:
         return User(id=user[0], username=user[1], password_hash=user[2])
-    conn.close()
     return None
 
 
@@ -485,7 +415,7 @@ def search():
         if nlp_match:
             print(f"使用自然语言搜索 {tags}")
             try:
-                idxs, scores = search_by_text(tags, vector_index, TOP_K, TOP_P)
+                idxs, scores = search_by_text(tags, TOP_K, TOP_P)
                 latest_results = [get_image_hash_by_id(int(i)) for i in idxs]
                 # remove None
                 latest_results = [i for i in latest_results if i is not None]
@@ -693,29 +623,28 @@ def get_galleries(page, per_page) -> list[str]:
 @app.route("/gallery_cover/<gallery_name>/")
 @login_required
 def get_gallery_cover(gallery_name):
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor()
-    # Prefer the explicitly set cover image
-    cursor.execute(
-        "SELECT i.hash FROM image i JOIN gallery g ON i.id = g.cover_image_id "
-        "WHERE g.name = %s",
-        (gallery_name,),
-    )
-    row = cursor.fetchone()
-    if not row:
-        # Fall back to first image in gallery
-        cursor.execute(
-            "SELECT i.hash FROM image i JOIN gallery_image gi ON i.id = gi.image_id "
-            "JOIN gallery g ON gi.gallery_id = g.id WHERE g.name = %s LIMIT 1",
-            (gallery_name,),
-        )
-        row = cursor.fetchone()
-    conn.close()
+    with get_db_connection() as conn:
+        with conn.cursor() as cursor:
+            # Prefer the explicitly set cover image
+            cursor.execute(
+                "SELECT i.hash FROM image i JOIN gallery g ON i.id = g.cover_image_id "
+                "WHERE g.name = %s",
+                (gallery_name,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                # Fall back to first image in gallery
+                cursor.execute(
+                    "SELECT i.hash FROM image i JOIN gallery_image gi ON i.id = gi.image_id "
+                    "JOIN gallery g ON gi.gallery_id = g.id WHERE g.name = %s LIMIT 1",
+                    (gallery_name,),
+                )
+                row = cursor.fetchone()
     if not row:
         return send_file("static/imgs/sample1.jpg")
     filehash = row[0]
     filepath = get_cache_image_path(filehash, 1000, 1000)
-    if not os.path.exists(filepath):
+    if not filepath or not os.path.exists(filepath):
         return send_file("static/imgs/sample1.jpg")
 
     response = make_response(send_file(filepath, mimetype="image/webp"))
@@ -919,13 +848,13 @@ def login():
         flash("请先登录", "danger")
         print("请先登录")
     if form.validate_on_submit():
-        conn = mysql.connector.connect(**DB_CONFIG)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT uid, username, password_hash FROM user WHERE username = %s",
-            (form.username.data,),
-        )
-        user = cursor.fetchone()
+        with get_db_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT uid, username, password_hash FROM users WHERE username = %s",
+                    (form.username.data,),
+                )
+                user = cursor.fetchone()
 
         if user and bcrypt.check_password_hash(user[2], form.password.data):
             user_obj = User(id=user[0], username=user[1], password_hash=user[2])
@@ -1026,9 +955,6 @@ def delete_image_route():
             return jsonify({"success": False, "message": "图片ID不能为空"})
         try:
             if del_image_by_id(image_id):
-                global vector_index
-                vector_index.remove_ids(np.array([int(image_id)], dtype=np.int64))
-                faiss.write_index(vector_index, "image_vector_db.index")
                 print(f"[操作] 用户 {current_user.username} 删除图片 {image_id} - 成功")
                 return jsonify({"success": True, "message": "图片已删除"})
             else:
@@ -1088,21 +1014,16 @@ def batch_toggle_like():
     if not image_ids or not isinstance(image_ids, list):
         return jsonify({"success": False, "message": "参数无效"})
     liked = 0
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor()
+    conn = get_db_connection()
     try:
-        for img_id in image_ids:
-            cursor.execute(
-                "SELECT 1 FROM user_liked WHERE image_id=%s AND uid=%s",
-                (img_id, current_user.id),
-            )
-            if cursor.fetchone():
-                continue
-            cursor.execute(
-                "INSERT INTO user_liked (image_id, uid) VALUES (%s, %s)",
-                (img_id, current_user.id),
-            )
-            liked += 1
+        with conn.cursor() as cursor:
+            for img_id in image_ids:
+                cursor.execute(
+                    "INSERT INTO user_liked (image_id, uid) VALUES (%s, %s) "
+                    "ON CONFLICT DO NOTHING",
+                    (img_id, current_user.id),
+                )
+                liked += cursor.rowcount
         conn.commit()
         print(
             f"[操作] 用户 {current_user.username} 批量喜欢 {liked}/{len(image_ids)} 张图片 - 成功"
@@ -1115,7 +1036,6 @@ def batch_toggle_like():
         print(f"[操作] 用户 {current_user.username} 批量喜欢图片 - 失败: {e}")
         return jsonify({"success": False, "message": f"操作失败: {e}"})
     finally:
-        cursor.close()
         conn.close()
 
 
@@ -1133,21 +1053,16 @@ def batch_add_to_gallery():
     if gid is None:
         return jsonify({"success": False, "message": "创建相册失败"})
     added = 0
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor()
+    conn = get_db_connection()
     try:
-        for img_id in image_ids:
-            cursor.execute(
-                "SELECT 1 FROM gallery_image WHERE image_id=%s AND gallery_id=%s",
-                (img_id, gid),
-            )
-            if cursor.fetchone():
-                continue
-            cursor.execute(
-                "INSERT INTO gallery_image (image_id, gallery_id) VALUES (%s, %s)",
-                (img_id, gid),
-            )
-            added += 1
+        with conn.cursor() as cursor:
+            for img_id in image_ids:
+                cursor.execute(
+                    "INSERT INTO gallery_image (image_id, gallery_id) VALUES (%s, %s) "
+                    "ON CONFLICT DO NOTHING",
+                    (img_id, gid),
+                )
+                added += cursor.rowcount
         conn.commit()
         global ALL_GALLERIES
         ALL_GALLERIES = get_all_galleries()
@@ -1165,7 +1080,6 @@ def batch_add_to_gallery():
         conn.rollback()
         return jsonify({"success": False, "message": f"操作失败: {e}"})
     finally:
-        cursor.close()
         conn.close()
 
 
@@ -1180,16 +1094,16 @@ def batch_remove_from_gallery():
     if is_gallery_protected(gallery_name):
         return jsonify({"success": False, "message": "不能从受保护的相册中移除"})
     removed = 0
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor()
+    conn = get_db_connection()
     try:
-        for img_id in image_ids:
-            cursor.execute(
-                "DELETE gi FROM gallery_image gi JOIN gallery g ON gi.gallery_id = g.id "
-                "WHERE g.name=%s AND gi.image_id=%s",
-                (gallery_name, img_id),
-            )
-            removed += cursor.rowcount
+        with conn.cursor() as cursor:
+            for img_id in image_ids:
+                cursor.execute(
+                    "DELETE FROM gallery_image gi USING gallery g "
+                    "WHERE gi.gallery_id = g.id AND g.name=%s AND gi.image_id=%s",
+                    (gallery_name, img_id),
+                )
+                removed += cursor.rowcount
         conn.commit()
         print(
             f"[操作] 用户 {current_user.username} 批量从相册 '{gallery_name}' 移除 {removed} 张图片 - 成功"
@@ -1205,7 +1119,6 @@ def batch_remove_from_gallery():
         conn.rollback()
         return jsonify({"success": False, "message": f"操作失败: {e}"})
     finally:
-        cursor.close()
         conn.close()
 
 
@@ -1217,20 +1130,14 @@ def batch_delete_image():
     if not image_ids or not isinstance(image_ids, list):
         return jsonify({"success": False, "message": "参数无效"})
     deleted = []
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor()
+    conn = get_db_connection()
     try:
-        for img_id in image_ids:
-            cursor.execute("SELECT id FROM image WHERE id=%s", (img_id,))
-            if not cursor.fetchone():
-                continue
-            cursor.execute("DELETE FROM image WHERE id=%s", (img_id,))
-            deleted.append(int(img_id))
+        with conn.cursor() as cursor:
+            for img_id in image_ids:
+                cursor.execute("DELETE FROM image WHERE id=%s", (img_id,))
+                if cursor.rowcount > 0:
+                    deleted.append(int(img_id))
         conn.commit()
-        if deleted:
-            global vector_index
-            vector_index.remove_ids(np.array(deleted, dtype=np.int64))
-            faiss.write_index(vector_index, "image_vector_db.index")
         print(
             f"[操作] 用户 {current_user.username} 批量删除 {len(deleted)}/{len(image_ids)} 张图片 - 成功"
         )
@@ -1245,7 +1152,6 @@ def batch_delete_image():
         conn.rollback()
         return jsonify({"success": False, "message": f"操作失败: {e}"})
     finally:
-        cursor.close()
         conn.close()
 
 
@@ -1261,20 +1167,17 @@ def view_all_liked_images():
 
 
 def add_user_to_db(username: str, password: str):
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor()
-    # 检查用户名是否已存在
-    cursor.execute("SELECT * FROM user WHERE username = %s", (username,))
-    if cursor.fetchone():
-        conn.close()
-        return False
-    cursor.execute(
-        "INSERT INTO user (username, password_hash) VALUES (%s, %s)",
-        (username, bcrypt.generate_password_hash(password).decode("utf-8")),
-    )
-    conn.commit()
-    conn.close()
-    return True
+    with get_db_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO users (username, password_hash) VALUES (%s, %s) "
+                "ON CONFLICT (username) DO NOTHING",
+                (
+                    username,
+                    bcrypt.generate_password_hash(password).decode("utf-8"),
+                ),
+            )
+            return cursor.rowcount > 0
 
 
 # 404页面
