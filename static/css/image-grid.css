@@ -1,0 +1,31 @@
+/* 自适应图片网格：列数由可用宽度和卡片最小宽度决定 */
+.image-grid {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 375px), 1fr));
+    place-items: center;
+}
+
+/* 卡片宽度跟随网格列宽，最大宽度保持原有设计尺寸 */
+.image-card {
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 2 / 1;
+    min-width: 0;
+}
+
+/* 保留卡片两侧圆角，同时让“更多”菜单可以溢出到卡片外 */
+.image-card > .image-card-image {
+    border-top-left-radius: 1.5rem;
+    border-bottom-left-radius: 1.5rem;
+}
+
+.image-card > .image-card-image > img {
+    border-top-left-radius: 1.5rem;
+    border-bottom-left-radius: 1.5rem;
+}
+
+.image-card > .image-card-tags {
+    border-top-right-radius: 1.5rem;
+    border-bottom-right-radius: 1.5rem;
+}

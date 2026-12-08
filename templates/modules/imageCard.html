@@ -1,4 +1,4 @@
-<div id="image-{{ image.id }}" class="flex flex-row relative backdrop-blur-sm bg-white dark:bg-gray-800 rounded-3xl shadow-lg overflow-hidden group sm:w-96 sm:h-40 lg:w-[480px] lg:h-[240px] xl:w-[560px] xl:h-[280px]">
+<div id="image-{{ image.id }}" class="image-card flex flex-row relative backdrop-blur-sm bg-white dark:bg-gray-800 rounded-3xl shadow-lg group">
   <!-- Multi-select checkbox (hidden until multi-select mode) -->
   <div class="multi-select-checkbox absolute top-3 left-3 z-20">
     <input type="checkbox" id="select-{{ image.id }}"
@@ -7,8 +7,8 @@
            data-image-id="{{ image.id }}" />
   </div>
   <!-- Image Area -->
-  <div class="bg-gray-300 dark:bg-gray-700 flex-shrink-0 h-full w-1/2 group-hover:bg-gray-200 dark:group-hover:bg-gray-600 relative group smooth--trans group/image-content">
-    <img src="{{ url_for('get_image', image_hash=image.filehash) }}" alt="Image" class="absolute inset-0 w-full h-full object-scale-down rounded-t-lg rounded-l-lg rounded-tr-none group-hover:opacity-80 smooth--trans relative" onclick="openModal('{{ url_for('get_original_image', image_hash=image.filehash) }}', '{{ image.filehash }}')" />
+  <div class="image-card-image bg-gray-300 dark:bg-gray-700 flex-shrink-0 h-full w-1/2 group-hover:bg-gray-200 dark:group-hover:bg-gray-600 relative group smooth--trans group/image-content">
+    <img src="{{ url_for('get_image', image_hash=image.filehash) }}" alt="Image" class="absolute inset-0 w-full h-full object-scale-down group-hover:opacity-80 smooth--trans relative" onclick="openModal('{{ url_for('get_original_image', image_hash=image.filehash) }}', '{{ image.filehash }}')" />
     <!-- heart shape -->
     <div class="absolute bottom-3 right-3">
       {% if image.like %}
@@ -19,7 +19,7 @@
     </div>
   </div>
   <!-- Tags Area -->
-  <div class="flex flex-col relative z-0 h-full justify-start bg-blue-100 dark:bg-blue-900 px-2 py-1 w-1/2 group-hover:bg-blue-50 dark:group-hover:bg-blue-800 smooth--trans rounded-b-lg rounded-r-lg rounded-bl-none group/tag-area">
+  <div class="image-card-tags flex flex-col relative z-0 h-full justify-start bg-blue-100 dark:bg-blue-900 px-2 py-1 w-1/2 group-hover:bg-blue-50 dark:group-hover:bg-blue-800 smooth--trans group/tag-area">
     <div id="image-{{ image.id }}-tags" class="flex flex-wrap gap-2 overflow-y-hidden group-hover:overflow-y-auto scrollbar-hide">
       {% for tag in image.tags %}
         <div id="tag-{{ tag }}-{{ image.id }}" class="flex items-center justify-center relative group/tag-content">

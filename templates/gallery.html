@@ -7,6 +7,7 @@
             <title>{{ gallery_name }}</title>
         {% endif %}
         <link href="../static/css/main.css" rel="stylesheet">
+        <link href="../static/css/image-grid.css?v=2" rel="stylesheet">
         <!-- <link href="{{url_for('static',filename='css/main.css')}}" rel="stylesheet"> -->
         <link rel="shortcut icon"
               href="../static/imgs/gallery.svg"
@@ -254,7 +255,7 @@
                         {% if images %}
                             <div id="image_grid"
                                  data-gallery-name="{{ gallery_name }}"
-                                 class="grid xs:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 place-items-center">
+                                 class="image-grid">
                                 {% for image in images %}
                                     <!-- reuse the template -->
                                     {% include './modules/imageCard.html' %}

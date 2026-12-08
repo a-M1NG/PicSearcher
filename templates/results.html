@@ -5,6 +5,7 @@
     <title>搜索结果</title>
     <!-- <link href="{{url_for('static',filename='css/main.css')}}" rel="stylesheet"> -->
     <link href="../static/css/main.css" rel="stylesheet">
+    <link href="../static/css/image-grid.css?v=2" rel="stylesheet">
     <link rel="shortcut icon" href="../static/imgs/search.svg" type="image/x-icon">
     <style>
         @keyframes zoom {
@@ -147,7 +148,7 @@
     <div class="flex-grow px-5 smooth--trans">
         <div class="container px-8 py-8 mb-10 mt-16 max-w-none">
             {% if images %}
-            <div id="image_grid" data-gallery-name="" class="grid xs:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 place-items-center">
+            <div id="image_grid" data-gallery-name="" class="image-grid">
                 {% for image in images %}
                 <!-- reuse the template -->
                 {% include './modules/imageCard.html' %}

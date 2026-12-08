@@ -46,6 +46,7 @@ templates/
 - **JS integration**: `global.js` provides toast, prompt, confirm, like, multi-select, tag/gallery CRUD. `search.html` has its own inline `showToast()` duplicate.
 - **Variable passing to partials**: `imageCard.html` receives `gallery_name` via `{% with %}`; `moreMenu.html` receives `id`, `like`, `gallery_name`.
 - **CSS loading**: Most templates link `../static/css/main.css` (relative path, not `url_for`).
+- **Image grid**: `static/css/image-grid.css` defines `.image-grid`（按可用宽度自适应列数）和 `.image-card`（填满列宽、2:1 比例）；卡片根节点保持 `overflow` 可见，左右圆角由 `.image-card-image` / `.image-card-tags` 提供，避免裁切上下文菜单。
 - **Pagination**: Shared pattern: `current_page`, `total_pages`, `start_page`, `end_page`, `total_count`. `search_endpoint` is dynamic (`'search'` or `'into_gallery'`).
 - **Gallery dual-mode**: `gallery.html` switches between listing and detail via the `ingallery` boolean flag.
 - **Protected galleries**: Names "所有图片", "未归类", "上传图片" enforced server-side; `galleryMoreMenu.html` checks `is_special` to hide rename/delete.

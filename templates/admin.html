@@ -5,6 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <link href="../static/css/main.css" rel="stylesheet">
+    <link href="../static/css/image-grid.css?v=2" rel="stylesheet">
     <link rel="shortcut icon" href="../static/imgs/admin.svg" type="image/x-icon">
     <title>管理页</title>
     <style>
@@ -136,7 +137,7 @@
                 <div class="container px-8 py-8 mb-10 max-w-none">
                     {% if images %}
                     <div id="image_grid"
-                        class="grid xs:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 place-items-center">
+                        class="image-grid">
                         {% for image in images %}
                         <!-- reuse the template -->
                         {% include './modules/imageCard.html' %}
