@@ -52,5 +52,6 @@ ENV/
 venv.bak/
 
 upload/
-
+datas/
+.omo/
 CLAUDE.md
